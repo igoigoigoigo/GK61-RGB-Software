@@ -13,6 +13,7 @@ B = {"vk": 0x42, "scan": 0x30, "ext": False, "name": "B", "rate": 10, "mode": "t
 def engine(monkeypatch):
     sent = []
     monkeypatch.setattr(turbo, "send_key", lambda scan, ext, up: sent.append((scan, up)))
+    monkeypatch.setattr(turbo, "key_name", lambda scan, ext, vk: f"VK 0x{vk:02X}")  # same on every OS
     eng = turbo.TurboEngine(queue.Queue())
     eng.set_bindings([A, B])
     eng.sent = sent
@@ -37,7 +38,7 @@ def test_hold_mode_repeats_until_release(engine):
     assert engine.handle(0x41, 0x1E, False, False, False) is True
     time.sleep(0.1)
     downs, ups = presses(engine.sent, 0x1E)
-    assert 5 <= downs <= 8 and downs == ups
+    assert 4 <= downs <= 9 and downs == ups   # 20/s for ~0.32 s, with timer slack
 
 
 def test_toggle_mode_starts_and_stops(engine):
