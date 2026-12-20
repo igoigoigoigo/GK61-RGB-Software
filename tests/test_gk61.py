@@ -71,16 +71,22 @@ def test_set_lighting_writes_each_layer_without_reset():
     ops = fake.ops()
     assert not [op for op in ops if op[0] == 0x21], "no reset: it would stop the active effect slot"
     assert {op for op in ops if op[0] == 0x27} == {(0x27, l) for l in (1, 2, 3, 4)}
-    # hop to another profile and back, so the keyboard reloads the lighting it is showing
-    assert ops[-2:] == [(gk61.OP_SET_LAYER, gk61.LAYER_1), (gk61.OP_SET_LAYER, gk61.LAYER_BASE)]
+    # through driver mode and back, so the keyboard restarts the lighting it plays
+    assert ops[-2:] == [(gk61.OP_SET_LAYER, gk61.LAYER_DRIVER), (gk61.OP_SET_LAYER, gk61.LAYER_BASE)]
     assert fake.layer == gk61.LAYER_BASE
 
 
-def test_show_layer_hops_away_and_back():
+@pytest.mark.parametrize("method, first", [("driver", gk61.LAYER_DRIVER), ("driver_reset", gk61.LAYER_DRIVER),
+                                           ("profile", gk61.LAYER_BASE)])
+def test_refresh_methods(method, first):
     fake = FakeGK61()
     kb = gk61.GK61(fake)
-    kb.show_layer(gk61.LAYER_2)
-    assert fake.ops() == [(gk61.OP_SET_LAYER, gk61.LAYER_BASE), (gk61.OP_SET_LAYER, gk61.LAYER_2)]
+    kb.refresh_method = method
+    kb.set_lighting(gk61.solid((1, 2, 3)), (gk61.LAYER_2,))
+    ops = fake.ops()
+    assert ops[-2:] == [(gk61.OP_SET_LAYER, first), (gk61.OP_SET_LAYER, gk61.LAYER_2)]
+    resets = [op for op in ops if op[0] == gk61.OP_LAYER_RESET_DATA_TYPE]
+    assert resets == ([(0x21, gk61.LAYER_2)] if method == "driver_reset" else [])
 
 
 def test_unsolicited_packets_are_skipped():

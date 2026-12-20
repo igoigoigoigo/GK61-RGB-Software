@@ -83,6 +83,7 @@ TurboRGB watches the keyboard with a Windows low-level keyboard hook. When you p
 
 - **GK61** shows the model, firmware version and model ID the keyboard reports. **Reconnect** checks again.
 - **Keyboard interfaces** lists every keyboard Windows sees. Some programs add *virtual* keyboards; Logitech G HUB, for example, adds one for macros.
+- **Lighting refresh** sets how TurboRGB makes the keyboard start playing a newly saved effect. GK61 firmware versions differ, so there are three methods to choose from (see Troubleshooting).
 - **Open log folder** opens `%APPDATA%\TurboRGB`, which holds `config.json` and `gk61.log`.
 
 ## Troubleshooting
@@ -92,7 +93,7 @@ TurboRGB watches the keyboard with a Windows low-level keyboard hook. When you p
 | "GK61 not found" | Plug the keyboard in with a USB cable and fully close Skyloong's GK6X software, including its tray icon. Then click **Reconnect** on the Devices page. |
 | "Windows can't find pythonw" | Python isn't installed or isn't on PATH. Install it from python.org with **Add python.exe to PATH** ticked. |
 | Keys don't change while dragging | Set **Live preview** to **Compatible**. |
-| Lights stay off until you change profile (Fn + ]) | Update to v1.2 or later. It switches to another profile and straight back after every save, which is what makes the keyboard reload its lighting. |
+| New lighting only shows after Fn + ] (keys go dark, or keep the old effect) | On the **Devices** page, under **Lighting refresh**, pick another method and press **Test**: *Driver mode* (default), *Driver mode + clear*, or *Profile hop*. Keep the one that changes the keys right away. If the keys are dark now, press Fn + ] once first. |
 | Keys behave oddly after an error | Unplug the keyboard and plug it back in, or click any preset color. This takes the keyboard out of its real-time mode. |
 | Turbo doesn't work in a game | Run TurboRGB as administrator. Some anti-cheat systems block injected keys entirely. |
 | Something else | Send `%APPDATA%\TurboRGB\gk61.log` with your bug report. It records every command sent to the keyboard and which one failed. |

@@ -25,6 +25,7 @@ DEFAULT_CONFIG = {
     "profiles": PROFILE_DEFAULTS,  # Base, Profile 1, Profile 2, Profile 3
     "profile": 0,                  # the one being edited
     "live_mode": "fast",
+    "refresh_method": "driver",    # see gk61.GK61.REFRESH_METHODS
 }
 
 _OLD_KEYS = {"rgb_effect": "effect", "rgb_color": "color", "rgb_brightness": "brightness", "rgb_speed": "speed"}

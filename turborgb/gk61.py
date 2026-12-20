@@ -341,15 +341,19 @@ class GK61:
     def set_layer(self, layer):
         self.command(OP_SET_LAYER, layer)
 
-    def show_layer(self, layer):
-        """
-        Switch to `layer` and make the keyboard reload its lighting.
+    # How to make the keyboard start playing a newly saved effect (firmware versions differ):
+    #   "driver"        enter driver mode and leave it again; the keyboard restarts its stored lighting
+    #   "driver_reset"  as "driver", but clear the lighting table before writing it
+    #   "profile"       hop to another profile and back
+    REFRESH_METHODS = ("driver", "driver_reset", "profile")
+    refresh_method = "driver"
 
-        The GK61 only reloads a profile's lighting when it switches into it; asking for the
-        profile it is already on does nothing. So hop to another profile and straight back.
-        """
-        other = LAYER_1 if layer == LAYER_BASE else LAYER_BASE
-        self.set_layer(other)
+    def show_layer(self, layer):
+        """Switch to `layer` and make the keyboard reload the lighting it plays."""
+        if self.refresh_method.startswith("driver"):
+            self.set_layer(LAYER_DRIVER)
+        else:
+            self.set_layer(LAYER_1 if layer == LAYER_BASE else LAYER_BASE)
         self.set_layer(layer)
 
     def realtime_colors(self, colors):
@@ -375,13 +379,11 @@ class GK61:
             self._write_lighting(layer, encode_effects(effects))
         self.show_layer(show_layer)
 
-    # Sending "reset lighting" (21 xx 06) before a write also clears which effect slot is
-    # playing, which leaves the keys dark until Fn+] picks a slot again. The write below
-    # replaces the whole effect table (all 32 slots point at our effect), so no reset is needed.
-    reset_before_write = False
-
+    # "Reset lighting" (21 xx 06) before a write also stops the effect that is playing, which
+    # can leave the keys dark until Fn+]. The write replaces the whole effect table anyway
+    # (all 32 slots point at our effect), so it is only sent for the "driver_reset" method.
     def _write_lighting(self, layer, data):
-        if self.reset_before_write:
+        if self.refresh_method == "driver_reset":
             self.command(OP_LAYER_RESET_DATA_TYPE, layer, None, DATA_TYPE_LIGHTING)
         self.command(OP_LAYER_SET_LIGHT_VALUES, layer, data)
 

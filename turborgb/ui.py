@@ -9,7 +9,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, colorchooser, messagebox
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, gk61
 from .config import CONFIG_DIR, load_config, save_config, setup_logging
 from .devices import detect_keyboards
 from .lighting import (COLOR_EFFECTS, EFFECT_USES_COLOR, EFFECT_USES_COLOR2, EFFECT_USES_SPEED, PROFILE_LAYERS,
@@ -251,6 +251,8 @@ class App:
         self.engine.toggle_vk = self.cfg["toggle_hotkey"]["vk"]
         self.engine.set_bindings(self.cfg["keys"])
         self.preview = LivePreview(self.events)
+        if self.cfg["refresh_method"] in gk61.GK61.REFRESH_METHODS:
+            gk61.GK61.refresh_method = self.cfg["refresh_method"]
         self.busy = False
         self.dragging = False
         self.active_toggles = set()
@@ -895,6 +897,17 @@ class App:
         self.dev_info.pack(side="left")
         Button(row, "Reconnect", self._check_keyboard).pack(side="right")
 
+        ro, ri = card(page, "Lighting refresh",
+                      "How TurboRGB makes the keyboard start playing a newly saved effect. Firmware versions "
+                      "differ: if new lighting only shows after you press Fn + ], pick another method and press Test.")
+        ro.pack(fill="x", pady=(14, 0))
+        rr = tk.Frame(ri, bg=CARD)
+        rr.pack(fill="x", pady=(10, 0))
+        self.refresh_var = tk.StringVar(value=gk61.GK61.refresh_method)
+        Segmented(rr, [("driver", "Driver mode"), ("driver_reset", "Driver mode + clear"),
+                       ("profile", "Profile hop")], self.refresh_var, command=self._refresh_changed).pack(side="left")
+        Button(rr, "Test", self._test_refresh, "primary").pack(side="right")
+
         lo, li = card(page, "Keyboard interfaces")
         lo.pack(fill="both", expand=True, pady=(14, 0))
         bar = tk.Frame(li, bg=CARD)
@@ -907,6 +920,16 @@ class App:
             self.dev_tree.column(c, width=w, anchor="w")
         self.dev_tree.pack(fill="both", expand=True)
         return page
+
+    def _refresh_changed(self):
+        gk61.GK61.refresh_method = self.refresh_var.get()
+        self.cfg["refresh_method"] = self.refresh_var.get()
+        save_config(self.cfg)
+
+    def _test_refresh(self):
+        """Save the profile being edited again, using the selected refresh method."""
+        self._apply_rgb()
+        self.flash(f"Sent {self._profile_name()} with '{self.refresh_var.get()}'. Did the keys change?", MUTED, 8000)
 
     def _refresh_devices(self):
         kbs = detect_keyboards()

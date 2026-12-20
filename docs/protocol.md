@@ -92,9 +92,15 @@ Speed sets each param's period and how many ticks each frame is held. Every effe
 27 <layer> <table…>      effect table, in 56-byte chunks (all 32 slots point at the effect)
 ```
 
-then `0B <other>`, `0B <layer>` to hop away and back.
+Then the keyboard has to be told to start playing the new table. It keeps playing the effect it already loaded, and asking for the profile it's already on does nothing. TurboRGB offers three refresh methods (`GK61.refresh_method`):
 
-TurboRGB deliberately doesn't send the `21 <layer> 06` reset first. On the GK61 the reset also clears which effect slot is playing, so the keys stay dark until Fn+] picks a slot again. The table write replaces every slot anyway.
+| Method | Sends | Notes |
+|---|---|---|
+| `driver` (default) | `0B 05`, `0B <layer>` | enter driver mode and leave it, so the keyboard restarts its stored lighting |
+| `driver_reset` | `21 <layer> 06` before the write, then as `driver` | clears the table first |
+| `profile` | `0B <other>`, `0B <layer>` | hop to another profile and back |
+
+On firmware `0x90219022` (SK61 RGB), a `21` reset alone stops the playing effect and leaves the keys dark until Fn + ], and a profile hop doesn't restart the effect. The method can be changed under Devices → Lighting refresh.
 
 **Live preview (Fast mode):**
 
