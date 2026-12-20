@@ -72,6 +72,7 @@ TurboRGB watches the keyboard with a Windows low-level keyboard hook. When you p
 | "GK61 not found" | Plug the keyboard in with a USB cable and fully close Skyloong's GK6X software, including its tray icon. Then click **Reconnect** on the Devices page. |
 | "Windows can't find pythonw" | Python isn't installed or isn't on PATH. Install it from python.org with **Add python.exe to PATH** ticked. |
 | Keys don't change while dragging | Set **Live preview** to **Compatible**. |
+| Lights stay off until you press Fn + ] | Update to the latest version, which fills every effect slot on the keyboard. Then click **Apply to keyboard** once. |
 | Keys behave oddly after an error | Unplug the keyboard and plug it back in, or click any preset color. This takes the keyboard out of its real-time mode. |
 | Turbo doesn't work in a game | Run TurboRGB as administrator. Some anti-cheat systems block injected keys entirely. |
 | Something else | Send `%APPDATA%\TurboRGB\gk61.log` with your bug report. It records every command sent to the keyboard and which one failed. |

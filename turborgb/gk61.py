@@ -169,8 +169,14 @@ class Effect:
         return sum(c for c, _ in self.frames)
 
 
-def encode_effects(effects):
-    """Data block for OP_LAYER_SET_LIGHT_VALUES (header of 32 slots + bodies)."""
+def encode_effects(effects, fill_slots=True):
+    """
+    Data block for OP_LAYER_SET_LIGHT_VALUES (header of 32 slots + bodies).
+
+    The keyboard remembers which of the 32 slots is active (Fn+] steps through them).
+    With fill_slots, every slot points at our effects, so the lighting shows up
+    immediately whichever slot is active, without storing the data more than once.
+    """
     body = bytearray(MAX_EFFECTS * 16)
     header = []
     for e in effects[:MAX_EFFECTS]:
@@ -182,7 +188,12 @@ def encode_effects(effects):
             body += p.encode()
         header.append((d1, e.total_frames(), d2, len(e.params)))
     for i in range(MAX_EFFECTS):
-        vals = header[i] if i < len(header) else (-1, -1, -1, -1)
+        if i < len(header):
+            vals = header[i]
+        elif fill_slots and header:
+            vals = header[i % len(header)]
+        else:
+            vals = (-1, -1, -1, -1)
         struct.pack_into("<iiii", body, i * 16, *vals)
     return bytes(body)
 

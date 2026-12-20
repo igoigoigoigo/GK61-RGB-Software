@@ -45,6 +45,8 @@ The **CRC** is CRC-16/CCITT-FALSE (polynomial `0x1021`, initial value `0xFFFF`, 
 
 The header has 32 slots of 16 bytes: `int32 frames_offset, int32 frame_count, int32 params_offset, int32 param_count`. Unused slots are `-1, -1, -1, -1`.
 
+The keyboard remembers which slot is active, and **Fn + ]** steps to the next one. If the active slot is empty, the lights stay off. TurboRGB therefore points **all 32 slots** at the same effect data. The new lighting shows immediately whichever slot is active, and the data is stored only once.
+
 **Frames** (one record per frame tick):
 
 ```

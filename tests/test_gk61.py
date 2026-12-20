@@ -41,7 +41,10 @@ def test_effect_header_and_records():
     data = gk61.encode_effects(gk61.breathing((255, 0, 0), speed=5))
     d1, frames, d2, params = struct.unpack_from("<iiii", data, 0)
     assert (d1, frames, params) == (512, 1, 1)
-    assert struct.unpack_from("<iiii", data, 16) == (-1, -1, -1, -1)
+    # every slot points at the same effect, so it shows whichever slot the keyboard has active
+    for slot in range(gk61.MAX_EFFECTS):
+        assert struct.unpack_from("<iiii", data, slot * 16) == (d1, frames, d2, params)
+    assert len(data) == 512 + 26 + 32          # the effect itself is stored once
     assert struct.unpack_from("<HH", data, d1) == (gk61.EFFECT_DYNAMIC, 22)
     ctype, size = data[d2], data[d2 + 1]
     assert (ctype, size) == (gk61.COLOR_BREATHING, 32)
@@ -89,3 +92,8 @@ def test_no_answer_raises():
     kb = gk61.GK61(FakeGK61(ignore_ops={gk61.OP_SET_LAYER}))
     with pytest.raises(gk61.GK61Error):
         kb.set_layer(gk61.LAYER_BASE)
+
+
+def test_empty_slots_without_fill():
+    data = gk61.encode_effects(gk61.solid((1, 2, 3)), fill_slots=False)
+    assert struct.unpack_from("<iiii", data, 16) == (-1, -1, -1, -1)
