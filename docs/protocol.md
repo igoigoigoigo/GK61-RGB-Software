@@ -1,0 +1,91 @@
+# GK61 USB protocol
+
+TurboRGB talks to the keyboard over raw HID, using the protocol of SEMITEK's GK6X firmware.
+It's based on the reverse-engineering done by the [GK6X project](https://github.com/pixeltris/GK6X).
+Everything below is implemented in [`turborgb/gk61.py`](../turborgb/gk61.py) and covered by [`tests/test_gk61.py`](../tests/test_gk61.py).
+
+## Device
+
+| | |
+|---|---|
+| USB ID | `1EA7:0907` (VID registered to Sharkoon, used by SEMITEK firmware) |
+| Interface | the vendor-defined HID collection; keyboard and mouse collections are skipped |
+| Reports | 64 bytes plus report ID `0x00` (65 bytes written) |
+
+Every command gets a reply that starts with the same opcode. The keyboard can also send packets on its own, for example when you switch layers. Those are skipped while waiting for a reply.
+
+## Packet layout (64 bytes)
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 1 | opcode |
+| 1 | 1 | sub-opcode, usually the layer |
+| 2–3 | 2 | data offset (multi-packet commands), or the data type for `0x21` |
+| 4 or 5 | 1 | number of data bytes in this packet. It's at offset 5 for opcodes `0x16`, `0x1A` and `0x27`, which use a 3-byte offset, and at 4 otherwise. |
+| 6–7 | 2 | CRC-16, little-endian |
+| 8–63 | 56 | data |
+
+Data longer than 56 bytes is split across packets (`len // 56 + 1` of them).
+The **CRC** is CRC-16/CCITT-FALSE (polynomial `0x1021`, initial value `0xFFFF`, not reflected). It's computed over the whole 64-byte packet with bytes 6–7 set to zero.
+
+## Commands used
+
+| Opcode | Name | Use |
+|---|---|---|
+| `01 09` | info: buffer sizes | handshake step 1 |
+| `01 01` | info: firmware | handshake step 2 (`uint32 id, byte minor, byte major`) |
+| `01 08` | info: model | handshake step 3 (`uint32 model, uint16, uint16 crc of the first 6 bytes`) |
+| `0B xx` | set layer | `1` base, `2`–`4` profiles 1–3, `5` driver mode. Setting the layer also makes the keyboard reload it. |
+| `0C 00` | ping | keep-alive |
+| `1A 01` / `1A 02` | real-time lighting | 132 × RGBA, then "complete". Only shown in driver mode (`0B 05`) and not supported by every firmware. |
+| `21 xx` | reset data type | type `6` = lighting, for layer `xx` |
+| `27 xx` | set lighting | lighting effect table for layer `xx` |
+
+## Lighting effect table (`27 xx`)
+
+The header has 32 slots of 16 bytes: `int32 frames_offset, int32 frame_count, int32 params_offset, int32 param_count`. Unused slots are `-1, -1, -1, -1`.
+
+**Frames** (one record per frame tick):
+
+```
+uint16 type = 3   (dynamic)
+uint16 22
+byte[22]          bit set of lit LEDs (176 bits)
+```
+
+**Params** (32 bytes each), which decide how the lit LEDs are colored:
+
+```
+byte   color_type   0 = monochrome, 1 = RGB cycle, 2 = breathing
+byte   32
+byte[22] LEDs this param applies to
+uint32 color        R | G << 8 | B << 16
+uint16 v1           360 / count (RGB cycle) or 100 / count (breathing)
+uint16 v2           0, or "stay" time for breathing
+```
+
+**LED numbering.** An LED's *location code* is `row × 22 + column`. Whole-keyboard effects simply set all 176 bits, so they work on every GK6X layout. The rainbow wave gives each of the 22 columns its own RGB-cycle param with a different starting hue.
+
+## What TurboRGB sends
+
+**Saving an effect**, for each selected layer:
+
+```
+21 <layer> [type 6]      reset lighting
+27 <layer> <table…>      effect table, in 56-byte chunks
+```
+
+then `0B 01` to switch back to the base layer, which also makes the keyboard reload.
+
+**Live preview (Fast mode):**
+
+```
+0B 05                    driver mode
+1A 01 <528 bytes>        colors (repeated while dragging, also acts as keep-alive)
+1A 02                    complete
+…
+21/27 per layer          save the final effect
+0B 01                    back to base
+```
+
+If `0B 05` or `1A` isn't answered, the app goes back to the base layer and continues in Compatible mode, which uses `21`/`27` on the base layer only and is throttled to about 5 saves per second.
