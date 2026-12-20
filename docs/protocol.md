@@ -89,11 +89,12 @@ Speed sets each param's period and how many ticks each frame is held. Every effe
 **Saving an effect**, for each selected layer:
 
 ```
-21 <layer> [type 6]      reset lighting
-27 <layer> <table…>      effect table, in 56-byte chunks
+27 <layer> <table…>      effect table, in 56-byte chunks (all 32 slots point at the effect)
 ```
 
-then `0B 01` to switch back to the base layer, which also makes the keyboard reload.
+then `0B <other>`, `0B <layer>` to hop away and back.
+
+TurboRGB deliberately doesn't send the `21 <layer> 06` reset first. On the GK61 the reset also clears which effect slot is playing, so the keys stay dark until Fn+] picks a slot again. The table write replaces every slot anyway.
 
 **Live preview (Fast mode):**
 
@@ -102,8 +103,8 @@ then `0B 01` to switch back to the base layer, which also makes the keyboard rel
 1A 01 <528 bytes>        colors (repeated while dragging, also acts as keep-alive)
 1A 02                    complete
 …
-21/27 per layer          save the final effect
-0B 01                    back to base
+27 <layer>               save the final effect
+0B <other>, 0B <layer>   back to that profile
 ```
 
-If `0B 05` or `1A` isn't answered, the app goes back to the base layer and continues in Compatible mode, which uses `21`/`27` on the base layer only and is throttled to about 5 saves per second.
+If `0B 05` or `1A` isn't answered, the app goes back to the base layer and continues in Compatible mode, which writes `27` to the profile being edited and is throttled to about 5 saves per second.

@@ -64,12 +64,12 @@ def test_handshake_reads_model_and_firmware():
     assert kb.firmware_version == "1.2"   # minor byte first, then major
 
 
-def test_set_lighting_resets_writes_and_reloads_each_layer():
+def test_set_lighting_writes_each_layer_without_reset():
     fake = FakeGK61()
     kb = gk61.GK61(fake)
     kb.set_lighting(gk61.solid((0, 200, 255)))
     ops = fake.ops()
-    assert [op for op in ops if op[0] == 0x21] == [(0x21, l) for l in (1, 2, 3, 4)]
+    assert not [op for op in ops if op[0] == 0x21], "no reset: it would stop the active effect slot"
     assert {op for op in ops if op[0] == 0x27} == {(0x27, l) for l in (1, 2, 3, 4)}
     # hop to another profile and back, so the keyboard reloads the lighting it is showing
     assert ops[-2:] == [(gk61.OP_SET_LAYER, gk61.LAYER_1), (gk61.OP_SET_LAYER, gk61.LAYER_BASE)]

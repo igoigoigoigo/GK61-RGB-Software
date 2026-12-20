@@ -375,8 +375,14 @@ class GK61:
             self._write_lighting(layer, encode_effects(effects))
         self.show_layer(show_layer)
 
+    # Sending "reset lighting" (21 xx 06) before a write also clears which effect slot is
+    # playing, which leaves the keys dark until Fn+] picks a slot again. The write below
+    # replaces the whole effect table (all 32 slots point at our effect), so no reset is needed.
+    reset_before_write = False
+
     def _write_lighting(self, layer, data):
-        self.command(OP_LAYER_RESET_DATA_TYPE, layer, None, DATA_TYPE_LIGHTING)
+        if self.reset_before_write:
+            self.command(OP_LAYER_RESET_DATA_TYPE, layer, None, DATA_TYPE_LIGHTING)
         self.command(OP_LAYER_SET_LIGHT_VALUES, layer, data)
 
 

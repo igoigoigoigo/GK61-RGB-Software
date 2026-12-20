@@ -94,8 +94,8 @@ def test_each_profile_is_written_with_its_own_effect():
     items = [(lighting.effect_for(profile(effect=e)), layer)
              for e, layer in zip(["Solid color", "Gradient", "Scanner", "Off"], lighting.PROFILE_LAYERS)]
     kb.set_lighting_many(items, show_layer=gk61.LAYER_2)
-    resets = [p[1] for p in fake.sent if p[0] == gk61.OP_LAYER_RESET_DATA_TYPE]
-    assert resets == [1, 2, 3, 4]
+    written = sorted({p[1] for p in fake.sent if p[0] == gk61.OP_LAYER_SET_LIGHT_VALUES})
+    assert written == [1, 2, 3, 4]
     sizes = {}
     for p in fake.sent:
         if p[0] == gk61.OP_LAYER_SET_LIGHT_VALUES:
@@ -127,7 +127,7 @@ def test_fast_preview_streams_then_saves_once(monkeypatch):
     ops = fake.ops()
     assert (gk61.OP_SET_LAYER, gk61.LAYER_DRIVER) in ops
     assert (gk61.OP_DRIVER_REALTIME, gk61.RT_UPDATE) in ops
-    assert [op for op in ops if op[0] == 0x21] == [(0x21, gk61.LAYER_1)]   # saved once, to the edited profile
+    assert {op for op in ops if op[0] == 0x27} == {(0x27, gk61.LAYER_1)}   # saved to the edited profile only
     assert fake.layer == gk61.LAYER_1                                      # and that profile is shown
 
 
