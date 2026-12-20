@@ -148,6 +148,7 @@ class TurboEngine:
         self.runners = {}               # vk -> TurboKey
         self.held = set()
         self.capture = False
+        self.monitor = False            # send every key event to the GUI (kept in memory only)
         self._lock = threading.Lock()
         self._thread_id = None
         self._hook = None
@@ -178,8 +179,11 @@ class TurboEngine:
             user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
 
     # ---- core decision (also unit-testable) ----
-    def handle(self, vk, scan, ext, down, injected):
-        """Return True to swallow the event."""
+    def handle(self, vk, scan, ext, down, injected, ours=False):
+        """Return True to swallow the event. `ours` marks presses sent by our own turbo."""
+        if self.monitor:
+            source = "turbo" if ours else "injected" if injected else "key"
+            self.events.put(("key", (vk, scan, ext, down, source)))
         if injected:
             return False
         if self.capture and down:
@@ -246,8 +250,9 @@ class TurboEngine:
                 kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)
                 injected = bool(kb.flags & LLKHF_INJECTED)
+                ours = injected and kb.dwExtraInfo == MAGIC
                 try:
-                    if self.handle(kb.vkCode, kb.scanCode, bool(kb.flags & LLKHF_EXTENDED), down, injected):
+                    if self.handle(kb.vkCode, kb.scanCode, bool(kb.flags & LLKHF_EXTENDED), down, injected, ours):
                         return 1
                 except Exception as e:  # never break the user's keyboard
                     self.events.put(("error", repr(e)))

@@ -26,6 +26,7 @@ DEFAULT_CONFIG = {
     "profile": 0,                  # the one being edited
     "live_mode": "fast",
     "refresh_method": "driver",    # see gk61.GK61.REFRESH_METHODS
+    "monitor": True,               # key monitor page (in memory only)
 }
 
 _OLD_KEYS = {"rgb_effect": "effect", "rgb_color": "color", "rgb_brightness": "brightness", "rgb_speed": "speed"}

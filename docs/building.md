@@ -19,6 +19,8 @@ turborgb/
   lighting.py   effect presets, live preview worker
   turbo.py      keyboard hook + SendInput turbo engine (Windows)
   devices.py    keyboard list via hidapi
+  keystats.py   GK61 layout and key-monitor statistics
+  monitor.py    key monitor view
   config.py     settings and log file in %APPDATA%\TurboRGB
   assets/       app icon
 tests/          pytest suite with a simulated GK61 (no hardware needed)

@@ -26,12 +26,13 @@
   - *Tap on / off*: one tap starts it, another tap stops it.
   - **Scroll Lock** switches all turbo keys on or off from anywhere.
   - Keys are sent as hardware scancodes, so most games pick them up.
-- **Device view** with the keyboard's model, firmware version and connection status.
+- **Key monitor.** A live GK61 layout that lights up the keys you press, plus a heatmap, keys per second, turbo-press count, and your most-pressed keys. It's kept in memory only and never saved to disk.
+- **Device view** with the keyboard's model, firmware version and connection status, plus one-click desktop and Start menu shortcuts with the app icon, ready to pin to the taskbar.
 - No official software or data files needed. The app talks to the keyboard directly over USB.
 
-| Turbo keys | Devices |
+| Turbo keys | Key monitor |
 |---|---|
-| <img src="docs/images/turbo.png" alt="Turbo keys page"> | <img src="docs/images/devices.png" alt="Devices page"> |
+| <img src="docs/images/turbo.png" alt="Turbo keys page"> | <img src="docs/images/monitor.png" alt="Key monitor page"> |
 
 ## Supported keyboards
 

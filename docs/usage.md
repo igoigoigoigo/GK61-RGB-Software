@@ -1,6 +1,6 @@
 # Using TurboRGB
 
-TurboRGB has three pages in the sidebar: **Turbo keys**, **Lighting** and **Devices**.
+TurboRGB has four pages in the sidebar: **Turbo keys**, **Lighting**, **Key monitor** and **Devices**.
 At the bottom of the sidebar you'll see whether the GK61 is connected and whether turbo is on.
 
 ## Lighting
@@ -77,6 +77,19 @@ The **Turbo** switch at the top right, or the **Scroll Lock** key from anywhere,
 
 TurboRGB watches the keyboard with a Windows low-level keyboard hook. When you press a turbo key, the app swallows the real key press and sends quick press/release pairs as hardware scancodes instead. The keys it sends are tagged, so they're never treated as new key presses. Turbo works with any keyboard, not just the GK61.
 
+## Key monitor
+
+<img src="images/monitor.png" width="720" alt="Key monitor page">
+
+- **Live** draws a GK61 layout. Each key lights up in its rainbow color while you press it, then fades. Turbo presses flash white.
+- **Heatmap** colors each key by how often you've pressed it, from blue (rarely) to yellow (most).
+- The tiles show total key presses, keys per second right now, the session's peak, and how many presses turbo generated.
+- **Recent keys** lists the last 24 keys. Keys sent by other programs (macro tools, for example) are shown in orange.
+- **Most pressed** ranks your top keys.
+- Fn never reaches Windows, so it can't be counted. Keys outside the 60% layout (arrows via Fn, F1–F12…) still appear in the lists.
+
+Everything stays in memory. Nothing is written to disk, and **Clear** or closing the app erases it. The **Monitoring** switch turns it off completely.
+
 ## Devices
 
 <img src="images/devices.png" width="720" alt="Devices page">
@@ -84,6 +97,7 @@ TurboRGB watches the keyboard with a Windows low-level keyboard hook. When you p
 - **GK61** shows the model, firmware version and model ID the keyboard reports. **Reconnect** checks again.
 - **Keyboard interfaces** lists every keyboard Windows sees. Some programs add *virtual* keyboards; Logitech G HUB, for example, adds one for macros.
 - **Lighting refresh** sets how TurboRGB makes the keyboard start playing a newly saved effect. GK61 firmware versions differ, so there are three methods to choose from (see Troubleshooting).
+- **Shortcuts** creates TurboRGB shortcuts with the app icon on your desktop and in the Start menu. To keep it on the taskbar, right-click the Start menu entry and choose **Pin to taskbar**.
 - **Open log folder** opens `%APPDATA%\TurboRGB`, which holds `config.json` and `gk61.log`.
 
 ## Troubleshooting

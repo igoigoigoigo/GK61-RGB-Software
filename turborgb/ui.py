@@ -15,7 +15,9 @@ from .devices import detect_keyboards
 from .lighting import (COLOR_EFFECTS, EFFECT_USES_COLOR, EFFECT_USES_COLOR2, EFFECT_USES_SPEED, PROFILE_LAYERS,
                        PROFILE_NAMES, RAINBOW_EFFECTS, LivePreview, effect_for, hex_to_rgb, hsv_hex,
                        keyboard_job, preview_colors)
-from .turbo import IS_WINDOWS, TurboEngine, is_admin
+from .keystats import KeyStats
+from .monitor import KeyboardView
+from .turbo import IS_WINDOWS, TurboEngine, is_admin, key_name
 
 # ---------------------------------------------------------------------------
 # Theme
@@ -250,12 +252,16 @@ class App:
         self.engine.enabled = self.cfg["turbo_enabled"]
         self.engine.toggle_vk = self.cfg["toggle_hotkey"]["vk"]
         self.engine.set_bindings(self.cfg["keys"])
+        self.engine.monitor = self.cfg["monitor"]
         self.preview = LivePreview(self.events)
         if self.cfg["refresh_method"] in gk61.GK61.REFRESH_METHODS:
             gk61.GK61.refresh_method = self.cfg["refresh_method"]
         self.busy = False
         self.dragging = False
         self.active_toggles = set()
+        self.stats = KeyStats()
+        self._mon_anim = False
+        self._mon_dirty = False
         self.kb_connected = False
         self._status_job = None
 
@@ -270,6 +276,7 @@ class App:
         self._refresh_devices()
         self._check_keyboard()
         root.after(40, self._poll)
+        root.after(250, self._mon_tick_stats)
         root.protocol("WM_DELETE_WINDOW", self._close)
 
     # ---- window ----
@@ -324,7 +331,8 @@ class App:
 
         self.nav = {}
         self.pages = {}
-        for key, text in (("turbo", "⚡   Turbo keys"), ("lighting", "◐   Lighting"), ("devices", "⌨   Devices")):
+        for key, text in (("turbo", "⚡   Turbo keys"), ("lighting", "◐   Lighting"),
+                          ("monitor", "◉   Key monitor"), ("devices", "⌨   Devices")):
             lbl = tk.Label(side, text=text, font=F_BODY, anchor="w", padx=22, pady=10, cursor="hand2",
                            bg=SIDEBAR, fg=MUTED)
             lbl.pack(fill="x", padx=10, pady=1)
@@ -352,6 +360,7 @@ class App:
 
         self.pages["turbo"] = self._turbo_page(self.content)
         self.pages["lighting"] = self._lighting_page(self.content)
+        self.pages["monitor"] = self._monitor_page(self.content)
         self.pages["devices"] = self._devices_page(self.content)
         self.current = None
         self.show("lighting")
@@ -884,6 +893,140 @@ class App:
                                      fg=MUTED)
 
     # =======================================================================
+    # Key monitor page
+    # =======================================================================
+    def _monitor_page(self, parent):
+        page = tk.Frame(parent, bg=BG)
+        h = self.page_header(page, "Key monitor",
+                             "See every key you press, live. Kept in memory only, nothing is saved to disk.")
+        self.mon_var = tk.BooleanVar(value=self.cfg["monitor"])
+        sw = tk.Frame(h, bg=BG)
+        sw.place(relx=1, rely=0, anchor="ne")
+        tk.Label(sw, text="Monitoring", font=F_BOLD, bg=BG, fg=FG).pack(side="left", padx=(0, 8))
+        Toggle(sw, self.mon_var, bg=BG, command=self._monitor_toggled).pack(side="left")
+
+        tiles = tk.Frame(page, bg=BG)
+        tiles.pack(fill="x", pady=(0, 14))
+        self.mon_tiles = {}
+        for i, (key, label) in enumerate((("total", "KEY PRESSES"), ("kps", "KEYS / SECOND"),
+                                           ("peak", "PEAK KEYS / SECOND"), ("turbo", "TURBO PRESSES"))):
+            tiles.columnconfigure(i, weight=1, uniform="t")
+            o, inner = card(tiles)
+            o.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 10, 0))
+            field_label(inner, label).pack(anchor="w")
+            v = tk.Label(inner, text="0", font=F_BIG, bg=CARD, fg=ACCENT if key == "turbo" else FG)
+            v.pack(anchor="w")
+            self.mon_tiles[key] = v
+
+        ko, ki = card(page)
+        ko.pack(fill="x")
+        bar = tk.Frame(ki, bg=CARD)
+        bar.pack(fill="x", pady=(0, 10))
+        self.mon_mode = tk.StringVar(value="live")
+        Segmented(bar, [("live", "Live"), ("heat", "Heatmap")], self.mon_mode,
+                  command=lambda: self.kbview.set_mode(self.mon_mode.get())).pack(side="left")
+        Button(bar, "Clear", self._monitor_clear, "ghost").pack(side="right")
+        self.mon_other = tk.Label(bar, text="", font=F_SMALL, bg=CARD, fg=MUTED)
+        self.mon_other.pack(side="right", padx=12)
+        self.kbview = KeyboardView(ki)
+        self.kbview.pack()
+
+        low = tk.Frame(page, bg=BG)
+        low.pack(fill="both", expand=True, pady=(14, 0))
+        low.columnconfigure(0, weight=3, uniform="l")
+        low.columnconfigure(1, weight=2, uniform="l")
+        ro, ri = card(low, "Recent keys")
+        ro.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        self.mon_recent = tk.Frame(ri, bg=CARD)
+        self.mon_recent.pack(fill="x", pady=(10, 0))
+        to, ti = card(low, "Most pressed")
+        to.grid(row=0, column=1, sticky="nsew")
+        self.mon_top = tk.Frame(ti, bg=CARD)
+        self.mon_top.pack(fill="x", pady=(10, 0))
+        self.mon_top.columnconfigure(1, weight=1)
+        self._monitor_refresh()
+        return page
+
+    def _monitor_toggled(self):
+        on = self.mon_var.get()
+        self.engine.monitor = on
+        self.cfg["monitor"] = on
+        save_config(self.cfg)
+        self.flash("Key monitor on" if on else "Key monitor off", OK if on else MUTED, 2500)
+
+    def _monitor_clear(self):
+        self.stats.clear()
+        self.kbview.set_heat({})
+        self._monitor_refresh()
+
+    def _on_key(self, data):
+        vk, scan, ext, down, source = data
+        key_id = (scan, 1 if ext else 0)
+        name = key_name(scan, ext, vk)
+        if self.stats.feed(key_id, name, down, source):
+            self.kbview.press(key_id)
+            if not self.kbview.has(key_id):
+                self.mon_other.config(text=f"{name} (not on the 60% layout)")
+            self._mon_dirty = True
+        elif source == "turbo" and down:
+            self.kbview.press(key_id, turbo=True)
+            self._mon_dirty = True
+        self._mon_animate()
+
+    def _mon_animate(self):
+        if not self._mon_anim:
+            self._mon_anim = True
+            self.root.after(33, self._mon_frame)
+
+    def _mon_frame(self):
+        busy = self.kbview.tick(self.stats.down)
+        if self._mon_dirty:
+            self._mon_dirty = False
+            self._monitor_refresh()
+        self._mon_anim = False
+        if busy:
+            self._mon_animate()
+
+    def _monitor_refresh(self):
+        s = self.stats
+        self.mon_tiles["total"].config(text=f"{s.total:,}")
+        self.mon_tiles["kps"].config(text=str(s.kps()))
+        self.mon_tiles["peak"].config(text=str(s.peak))
+        self.mon_tiles["turbo"].config(text=f"{s.turbo:,}")
+        self.kbview.set_heat(dict(s.counts))
+        for w in self.mon_recent.winfo_children():
+            w.destroy()
+        if not s.recent:
+            tk.Label(self.mon_recent, text="Press any key…", font=F_BODY, bg=CARD, fg=FAINT).pack(anchor="w")
+        row = None
+        for i, (name, source) in enumerate(s.recent):
+            if i % 12 == 0:
+                row = tk.Frame(self.mon_recent, bg=CARD)
+                row.pack(anchor="w", pady=(0, 6))
+            tk.Label(row, text=name, font=F_SMALL, padx=8, pady=3, bg=CARD_HI,
+                     fg=WARN if source == "injected" else FG).pack(side="left", padx=(0, 5))
+        for w in self.mon_top.winfo_children():
+            w.destroy()
+        top = s.top(6)
+        best = top[0][1] if top else 1
+        for r, (n, c) in enumerate(top):
+            tk.Label(self.mon_top, text=n, font=F_BODY, bg=CARD, fg=FG, anchor="w", width=8).grid(row=r, column=0,
+                                                                                                sticky="w")
+            bar = tk.Frame(self.mon_top, bg=CARD, height=8)
+            bar.grid(row=r, column=1, sticky="ew", padx=8)
+            tk.Frame(bar, bg=ACCENT, height=8, width=max(4, int(150 * c / best))).pack(side="left")
+            tk.Label(self.mon_top, text=f"{c:,}", font=F_BOLD, bg=CARD, fg=FG, anchor="e").grid(row=r, column=2,
+                                                                                                sticky="e")
+        if not top:
+            tk.Label(self.mon_top, text="—", font=F_BODY, bg=CARD, fg=FAINT).grid(row=0, column=0, sticky="w")
+
+    def _mon_tick_stats(self):
+        """Keys/second drops back to 0 even when no keys arrive."""
+        if self.stats.times:
+            self.mon_tiles["kps"].config(text=str(self.stats.kps()))
+        self.root.after(250, self._mon_tick_stats)
+
+    # =======================================================================
     # Devices page
     # =======================================================================
     def _devices_page(self, parent):
@@ -908,6 +1051,12 @@ class App:
                        ("profile", "Profile hop")], self.refresh_var, command=self._refresh_changed).pack(side="left")
         Button(rr, "Test", self._test_refresh, "primary").pack(side="right")
 
+        so, si = card(page, "Shortcuts",
+                      "Adds TurboRGB with its icon to the desktop and the Start menu. To pin it, right-click "
+                      "the Start menu entry and choose Pin to taskbar.")
+        so.pack(fill="x", pady=(14, 0))
+        Button(si, "Create shortcuts", self._create_shortcuts).pack(anchor="w", pady=(10, 0))
+
         lo, li = card(page, "Keyboard interfaces")
         lo.pack(fill="both", expand=True, pady=(14, 0))
         bar = tk.Frame(li, bg=CARD)
@@ -930,6 +1079,32 @@ class App:
         """Save the profile being edited again, using the selected refresh method."""
         self._apply_rgb()
         self.flash(f"Sent {self._profile_name()} with '{self.refresh_var.get()}'. Did the keys change?", MUTED, 8000)
+
+    def _create_shortcuts(self):
+        if not IS_WINDOWS:
+            self.flash("Shortcuts can only be created on Windows.", WARN)
+            return
+        if getattr(sys, "frozen", False):
+            target, args, workdir = sys.executable, "", os.path.dirname(sys.executable)
+        else:
+            exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+            target = exe if os.path.exists(exe) else sys.executable
+            workdir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            args = "-m turborgb"
+        places = [os.path.join(os.path.expanduser("~"), "Desktop"),
+                  os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs")]
+        script = "$s = New-Object -ComObject WScript.Shell; "
+        for folder in places:
+            lnk = os.path.join(folder, "TurboRGB.lnk").replace("'", "''")
+            script += (f"$l = $s.CreateShortcut('{lnk}'); $l.TargetPath = '{target}'; $l.Arguments = '{args}'; "
+                       f"$l.WorkingDirectory = '{workdir}'; $l.IconLocation = '{asset('icon.ico')},0'; "
+                       "$l.Description = 'Turbo keys and lighting for the GK61'; $l.Save(); ")
+        try:
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True,
+                           creationflags=0x08000000, timeout=20)  # CREATE_NO_WINDOW
+            self.flash("Shortcuts created on the desktop and in the Start menu.", OK, 8000)
+        except Exception as e:
+            self.flash(f"Couldn't create shortcuts: {e}", BAD, 8000)
 
     def _refresh_devices(self):
         kbs = detect_keyboards()
@@ -955,7 +1130,9 @@ class App:
         try:
             while True:
                 kind, data = self.events.get_nowait()
-                if kind == "captured":
+                if kind == "key":
+                    self._on_key(data)
+                elif kind == "captured":
                     self._on_captured(data)
                 elif kind == "enabled":
                     self.cfg["turbo_enabled"] = data
