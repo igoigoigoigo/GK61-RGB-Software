@@ -28,6 +28,9 @@ The GK61 stores four lighting profiles: **Base** and **Profiles 1–3**. You swi
 | Color fade | All keys drift through the spectrum, starting from your color | A | ✓ |
 | Scanner | A bar of light sweeps left and right | A | ✓ |
 | Sparkle | Random keys twinkle in your color | A | ✓ |
+| A ↔ B fade (beta) | Meant to fade every key from A to B and back without going dark. It's experimental, see below. | A, B | ✓ |
+
+**About the A ↔ B fade.** The GK61 has no built-in "fade between two colors" effect. Its color rules can only hold a color, breathe it (fade to black and back), or cycle through the whole rainbow. This beta puts color A and a breathing color B on the same keys. It only fades cleanly if the firmware blends overlapping color rules. If you see the keys going dark or staying one color, your firmware doesn't blend them; use **Gradient** for a static A-to-B blend instead.
 
 **Rainbow effects:**
 
@@ -89,7 +92,7 @@ TurboRGB watches the keyboard with a Windows low-level keyboard hook. When you p
 | "GK61 not found" | Plug the keyboard in with a USB cable and fully close Skyloong's GK6X software, including its tray icon. Then click **Reconnect** on the Devices page. |
 | "Windows can't find pythonw" | Python isn't installed or isn't on PATH. Install it from python.org with **Add python.exe to PATH** ticked. |
 | Keys don't change while dragging | Set **Live preview** to **Compatible**. |
-| Lights stay off until you press Fn + ] | Update to the latest version, which fills every effect slot on the keyboard. Then click **Apply to keyboard** once. |
+| Lights stay off until you change profile (Fn + ]) | Update to v1.2 or later. It switches to another profile and straight back after every save, which is what makes the keyboard reload its lighting. |
 | Keys behave oddly after an error | Unplug the keyboard and plug it back in, or click any preset color. This takes the keyboard out of its real-time mode. |
 | Turbo doesn't work in a game | Run TurboRGB as administrator. Some anti-cheat systems block injected keys entirely. |
 | Something else | Send `%APPDATA%\TurboRGB\gk61.log` with your bug report. It records every command sent to the keyboard and which one failed. |

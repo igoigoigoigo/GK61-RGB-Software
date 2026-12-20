@@ -30,6 +30,7 @@ EFFECT_INFO = {
     "Color fade":             (1, True,  "color"),
     "Scanner":                (1, True,  "color"),
     "Sparkle":                (1, True,  "color"),
+    "Two-color fade (beta)":  (2, True,  "color"),
     "Color cycle":            (0, True,  "rainbow"),
     "Rainbow wave":           (0, True,  "rainbow"),
     "Rainbow wave (reverse)": (0, True,  "rainbow"),
@@ -139,6 +140,14 @@ def gradient_breathing(a, b, speed):
     return [E([(1, ALL)], params)]
 
 
+def two_color_fade(a, b, speed):
+    """
+    Beta: color A held on every key, color B breathing on the same keys.
+    If the firmware blends overlapping color rules, keys fade A -> B -> A without going dark.
+    """
+    return [E([(1, ALL)], [P(gk61.COLOR_MONO, a), P(gk61.COLOR_BREATHING, b, count=breath_period(speed), stay=5)])]
+
+
 def color_fade(a, speed):
     """All keys drift through the spectrum, starting from the chosen color."""
     return [E([(50, ALL)], [P(gk61.COLOR_RGB, a, count=hue_period(speed))])]
@@ -204,6 +213,7 @@ def build_effect(name, a, b, speed):
         "Gradient": lambda: gradient(a, b),
         "Gradient breathing": lambda: gradient_breathing(a, b, speed),
         "Color fade": lambda: color_fade(a, speed),
+        "Two-color fade (beta)": lambda: two_color_fade(a, b, speed),
         "Scanner": lambda: scanner(a, speed),
         "Sparkle": lambda: sparkle(a, speed),
         "Color cycle": lambda: color_cycle(speed),

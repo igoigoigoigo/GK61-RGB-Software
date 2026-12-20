@@ -44,7 +44,7 @@ F_BIG = (FONT, 22, "bold")
 
 PRESETS = ("#ff2d55", "#ff9500", "#ffd60a", "#3ecf8e", "#00c8ff", "#5b8cff", "#bf5af2", "#ffffff")
 PAL_W, PAL_H = 330, 150
-SHORT_NAMES = {"Color cycle": "Cycle", "Rainbow wave": "Wave →", "Rainbow wave (reverse)": "Wave ←",
+SHORT_NAMES = {"Two-color fade (beta)": "A ↔ B fade (beta)", "Color cycle": "Cycle", "Rainbow wave": "Wave →", "Rainbow wave (reverse)": "Wave ←",
                "Rainbow vertical": "Vertical", "Rainbow diagonal": "Diagonal", "Rainbow sparkle": "Sparkle"}
 
 
@@ -566,7 +566,7 @@ class App:
         co.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
         self.effect_var = tk.StringVar()
         field_label(ci, "COLOR EFFECTS · use your colors").pack(anchor="w", pady=(10, 4))
-        self.effect_segs = [Segmented(ci, [(e, e) for e in COLOR_EFFECTS], self.effect_var,
+        self.effect_segs = [Segmented(ci, [(e, SHORT_NAMES.get(e, e)) for e in COLOR_EFFECTS], self.effect_var,
                                       command=self._effect_changed, columns=4)]
         self.effect_segs[0].pack(anchor="w")
         field_label(ci, "RAINBOW EFFECTS").pack(anchor="w", pady=(6, 4))

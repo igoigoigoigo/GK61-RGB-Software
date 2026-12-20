@@ -35,9 +35,9 @@ The **CRC** is CRC-16/CCITT-FALSE (polynomial `0x1021`, initial value `0xFFFF`, 
 | `01 09` | info: buffer sizes | handshake step 1 |
 | `01 01` | info: firmware | handshake step 2 (`uint32 id, byte minor, byte major`) |
 | `01 08` | info: model | handshake step 3 (`uint32 model, uint16, uint16 crc of the first 6 bytes`) |
-| `0B xx` | set layer | `1` base, `2`–`4` profiles 1–3, `5` driver mode. Setting the layer also makes the keyboard reload it. |
+| `0B xx` | set layer | `1` base, `2`–`4` profiles 1–3, `5` driver mode. The keyboard reloads a profile's lighting only when it *switches* to it; asking for the profile it's already on does nothing. So after saving, TurboRGB hops to another profile and straight back (`show_layer`). |
 | `0C 00` | ping | keep-alive |
-| `1A 01` / `1A 02` | real-time lighting | 132 × RGBA, then "complete". Only shown in driver mode (`0B 05`) and not supported by every firmware. |
+| `1A 01` / `1A 02` | real-time lighting | 132 × RGBA, then "complete". Only shown in driver mode (`0B 05`). On at least one GK61 firmware (`0x90219022`, reported as SK61 RGB), the keyboard accepts `0B 05` but never answers `1A 01`, probably because it needs an undocumented `17 01` driver config first. |
 | `21 xx` | reset data type | type `6` = lighting, for layer `xx` |
 | `27 xx` | set lighting | lighting effect table for layer `xx` |
 
@@ -77,6 +77,8 @@ uint16 v2           0, or "stay" time for breathing
 | Sparkle, Rainbow sparkle | 24 frames, a random quarter of the keys each | one mono param, or one RGB-cycle param per column |
 
 Speed sets each param's period and how many ticks each frame is held. Every effect is kept under about 2.5 KB per profile, close to the size of the official effects.
+
+**Color rules (params) and time.** A rule colors a fixed set of LEDs. It can hold a color, breathe it (fade to black), or cycle the hue around the whole wheel, but it can't move between two chosen colors. Frames only switch LEDs on and off. That's why a two-color fade isn't one of the documented building blocks. The beta *A ↔ B fade* tests whether overlapping rules (color A held, color B breathing) get blended by the firmware.
 
 **Profiles.** Each profile (`21`/`27` with layer 1–4) has its own table, so *Save all 4 profiles* writes four different tables and then shows the profile being edited.
 

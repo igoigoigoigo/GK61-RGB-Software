@@ -341,6 +341,17 @@ class GK61:
     def set_layer(self, layer):
         self.command(OP_SET_LAYER, layer)
 
+    def show_layer(self, layer):
+        """
+        Switch to `layer` and make the keyboard reload its lighting.
+
+        The GK61 only reloads a profile's lighting when it switches into it; asking for the
+        profile it is already on does nothing. So hop to another profile and straight back.
+        """
+        other = LAYER_1 if layer == LAYER_BASE else LAYER_BASE
+        self.set_layer(other)
+        self.set_layer(layer)
+
     def realtime_colors(self, colors):
         """Show one color per LED right now (driver layer, nothing saved). colors: RT_LEDS (r, g, b)."""
         data = b"".join(bytes((r, g, b, 0xFF)) for r, g, b in colors[:RT_LEDS])
@@ -356,13 +367,13 @@ class GK61:
         data = encode_effects(effects)
         for layer in layers:
             self._write_lighting(layer, data)
-        self.set_layer(layers[0])  # makes the keyboard reload the layer
+        self.show_layer(layers[0])
 
     def set_lighting_many(self, items, show_layer):
         """Different effects per profile: items = [(effects, layer), ...]; then show show_layer."""
         for effects, layer in items:
             self._write_lighting(layer, encode_effects(effects))
-        self.set_layer(show_layer)
+        self.show_layer(show_layer)
 
     def _write_lighting(self, layer, data):
         self.command(OP_LAYER_RESET_DATA_TYPE, layer, None, DATA_TYPE_LIGHTING)

@@ -71,8 +71,16 @@ def test_set_lighting_resets_writes_and_reloads_each_layer():
     ops = fake.ops()
     assert [op for op in ops if op[0] == 0x21] == [(0x21, l) for l in (1, 2, 3, 4)]
     assert {op for op in ops if op[0] == 0x27} == {(0x27, l) for l in (1, 2, 3, 4)}
-    assert ops[-1] == (gk61.OP_SET_LAYER, gk61.LAYER_BASE)
+    # hop to another profile and back, so the keyboard reloads the lighting it is showing
+    assert ops[-2:] == [(gk61.OP_SET_LAYER, gk61.LAYER_1), (gk61.OP_SET_LAYER, gk61.LAYER_BASE)]
     assert fake.layer == gk61.LAYER_BASE
+
+
+def test_show_layer_hops_away_and_back():
+    fake = FakeGK61()
+    kb = gk61.GK61(fake)
+    kb.show_layer(gk61.LAYER_2)
+    assert fake.ops() == [(gk61.OP_SET_LAYER, gk61.LAYER_BASE), (gk61.OP_SET_LAYER, gk61.LAYER_2)]
 
 
 def test_unsolicited_packets_are_skipped():
