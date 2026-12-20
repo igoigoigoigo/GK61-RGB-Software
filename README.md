@@ -15,9 +15,12 @@
 
 ## Features
 
-- **Live color palette.** Click or drag on the palette and the keys follow your mouse. The color is saved to the keyboard when you let go.
-- **Lighting effects** that are stored *inside the keyboard*, so they keep working after you close the app and on any PC: solid color, breathing, color cycle, rainbow wave (both directions), and off.
-- **Brightness and speed** controls, applied to one or all four on-board profiles.
+- **Four profiles, each with its own lighting.** Set up Base and Profiles 1–3 separately, then switch between them on the keyboard with its Fn profile keys. Save one profile, or all four at once.
+- **Live color palette.** Click or drag and the keys follow your mouse. The color is saved to the keyboard when you let go.
+- **14 effects, stored inside the keyboard,** so they keep working after you close the app and on any PC:
+  - *Color effects* use your own colors: solid, breathing, two-color gradient, gradient breathing, color fade, scanner, and sparkle.
+  - *Rainbow effects:* color cycle, rainbow wave in both directions, vertical, diagonal, and rainbow sparkle.
+- **Brightness and speed** for every profile.
 - **Turbo keys** for any key, at 1–40 presses per second:
   - *Hold to repeat*: fires while you hold the key.
   - *Tap on / off*: one tap starts it, another tap stops it.

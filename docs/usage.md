@@ -7,37 +7,54 @@ At the bottom of the sidebar you'll see whether the GK61 is connected and whethe
 
 <img src="images/lighting.png" width="720" alt="Lighting page">
 
+### Profiles
+
+The GK61 stores four lighting profiles: **Base** and **Profiles 1–3**. You switch between them on the keyboard with its Fn profile keys. Pick a profile at the top of the page and everything below it (effect, colors, brightness, speed) belongs to that profile only.
+
+- **Save to <profile>** writes the profile you're editing and shows it on the keyboard.
+- **Save all 4 profiles** writes every profile with its own settings in one go.
+- **Lights off** sets the profile you're editing to *Off*.
+
 ### Effects
 
-| Effect | What it does | Uses color | Uses speed |
+**Color effects** use the colors you pick:
+
+| Effect | What it does | Colors | Speed |
 |---|---|:-:|:-:|
-| Solid color | Every key in one color | ✓ | |
-| Breathing | The color fades in and out | ✓ | ✓ |
-| Color cycle | All keys move through the rainbow together | | ✓ |
-| Rainbow wave | A rainbow moves across the keyboard, left to right | | ✓ |
-| Rainbow wave ⟲ | The same wave, right to left | | ✓ |
-| Off | Turns the lighting off | | |
+| Solid color | Every key in one color | A | |
+| Breathing | The color fades in and out | A | ✓ |
+| Gradient | Color A on the left fading to color B on the right | A, B | |
+| Gradient breathing | The gradient, breathing | A, B | ✓ |
+| Color fade | All keys drift through the spectrum, starting from your color | A | ✓ |
+| Scanner | A bar of light sweeps left and right | A | ✓ |
+| Sparkle | Random keys twinkle in your color | A | ✓ |
 
-The color palette appears only for effects that use a color, and the speed slider only for effects that move.
+**Rainbow effects:**
 
-### Choosing a color
+| Effect | What it does |
+|---|---|
+| Cycle | All keys move through the rainbow together |
+| Wave → / Wave ← | A rainbow moves across the keyboard |
+| Vertical | The rainbow moves from top to bottom |
+| Diagonal | The rainbow moves corner to corner |
+| Sparkle | Random keys twinkle in rainbow colors |
+| Off | No lighting |
 
-- **Click or drag on the palette.** Hue runs from left to right, and the color gets paler toward the bottom. The keys change while you drag, and the color is saved to the keyboard when you let go.
-- **Preset swatches** below the palette apply right away.
-- **Click the big swatch** to type an exact color.
-- **Brightness** also updates the keys live while you drag it.
+### Choosing colors
 
-### Settings
+- **Click or drag on the palette.** Hue runs from left to right, and the color gets paler toward the bottom. The keys change while you drag, and the color is saved when you let go.
+- For two-color effects, click swatch **A** or **B** first to choose which color the palette edits. **edit A…** / **edit B…** let you type an exact color.
+- **Preset swatches** apply to the selected color right away.
+- **Brightness** and **speed** also update the keyboard while you drag them.
 
-- **All 4 on-board profiles.** The GK61 has a base profile and three more that you switch between with the keyboard's Fn shortcuts. When this is on, the effect is written to all four. When it's off, only the base profile changes.
-- **Live preview:**
-  - **Fast** uses the keyboard's real-time lighting mode. Nothing is saved until you let go of the mouse.
-  - **Compatible** saves the color to the base profile about 5 times a second while you drag. It works on every GK61.
+### Live preview
 
-  Not every firmware version supports Fast. If the keyboard doesn't answer it, TurboRGB switches to Compatible automatically and remembers that.
-- **Apply to keyboard** saves the selected effect. **Lights off** turns the lighting off.
+- **Fast** uses the keyboard's real-time lighting mode. Nothing is saved until you let go of the mouse.
+- **Compatible** saves the effect to the profile you're editing about 5 times a second while you drag. It works on every GK61.
 
-Applying lighting only changes lighting. Key mappings and macros stored on the keyboard aren't touched.
+Not every firmware version supports Fast. If the keyboard doesn't answer it, TurboRGB switches to Compatible automatically and remembers that.
+
+Saving lighting only changes lighting. Key mappings and macros stored on the keyboard aren't touched.
 
 ## Turbo keys
 

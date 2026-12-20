@@ -9,11 +9,12 @@ import threading
 import tkinter as tk
 from tkinter import ttk, colorchooser, messagebox
 
-from . import APP_NAME, __version__, gk61
+from . import APP_NAME, __version__
 from .config import CONFIG_DIR, load_config, save_config, setup_logging
 from .devices import detect_keyboards
-from .lighting import (ALL_LAYERS, EFFECT_USES_COLOR, EFFECT_USES_SPEED, EFFECTS, LivePreview,
-                       effect_for, hex_to_rgb, hsv_hex, keyboard_job, scale_rgb)
+from .lighting import (COLOR_EFFECTS, EFFECT_USES_COLOR, EFFECT_USES_COLOR2, EFFECT_USES_SPEED, PROFILE_LAYERS,
+                       PROFILE_NAMES, RAINBOW_EFFECTS, LivePreview, effect_for, hex_to_rgb, hsv_hex,
+                       keyboard_job, preview_colors)
 from .turbo import IS_WINDOWS, TurboEngine, is_admin
 
 # ---------------------------------------------------------------------------
@@ -42,7 +43,9 @@ F_H2 = (FONT, 12, "bold")
 F_BIG = (FONT, 22, "bold")
 
 PRESETS = ("#ff2d55", "#ff9500", "#ffd60a", "#3ecf8e", "#00c8ff", "#5b8cff", "#bf5af2", "#ffffff")
-PAL_W, PAL_H = 380, 150
+PAL_W, PAL_H = 330, 150
+SHORT_NAMES = {"Color cycle": "Cycle", "Rainbow wave": "Wave →", "Rainbow wave (reverse)": "Wave ←",
+               "Rainbow vertical": "Vertical", "Rainbow diagonal": "Diagonal", "Rainbow sparkle": "Sparkle"}
 
 
 def asset(name):
@@ -255,8 +258,8 @@ class App:
         self._status_job = None
 
         root.title(APP_NAME)
-        root.geometry("1140x760")
-        root.minsize(1100, 720)
+        root.geometry("1160x800")
+        root.minsize(1120, 760)
         root.configure(bg=BG)
         self._window_chrome()
         self._ttk_style()
@@ -540,22 +543,40 @@ class App:
     def _lighting_page(self, parent):
         page = tk.Frame(parent, bg=BG)
         self.page_header(page, "Lighting",
-                         "Effects are saved inside the keyboard, so they stay after you close the app.")
+                         "Each on-board profile has its own effect. Effects are saved inside the keyboard.")
+
+        # profile picker
+        pr = tk.Frame(page, bg=BG)
+        pr.pack(fill="x", pady=(0, 14))
+        tk.Label(pr, text="PROFILE", font=F_SMALL, bg=BG, fg=MUTED).pack(side="left", padx=(0, 10))
+        self.profile_var = tk.IntVar(value=self.cfg["profile"])
+        self.profile_seg = Segmented(pr, list(enumerate(PROFILE_NAMES)), self.profile_var,
+                                     command=self._profile_changed, bg=BG)
+        self.profile_seg.pack(side="left")
+        tk.Label(pr, text="Switch profiles on the keyboard with its Fn profile keys.", font=F_SMALL,
+                 bg=BG, fg=FAINT).pack(side="left", padx=14)
+
         grid = tk.Frame(page, bg=BG)
         grid.pack(fill="both", expand=True)
         grid.columnconfigure(0, weight=1)
-        grid.columnconfigure(1, weight=0, minsize=320)
+        grid.columnconfigure(1, weight=0, minsize=300)
 
-        # effect + color
+        # effects + colors
         co, ci = card(grid, "Effect")
         co.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        self.effect_var = tk.StringVar(value=self.cfg["rgb_effect"])
-        Segmented(ci, [(e, e.replace(" (reverse)", " ⟲")) for e in EFFECTS], self.effect_var,
-                  command=self._effect_changed, columns=3).pack(anchor="w", pady=(12, 6))
+        self.effect_var = tk.StringVar()
+        field_label(ci, "COLOR EFFECTS · use your colors").pack(anchor="w", pady=(10, 4))
+        self.effect_segs = [Segmented(ci, [(e, e) for e in COLOR_EFFECTS], self.effect_var,
+                                      command=self._effect_changed, columns=4)]
+        self.effect_segs[0].pack(anchor="w")
+        field_label(ci, "RAINBOW EFFECTS").pack(anchor="w", pady=(6, 4))
+        self.effect_segs.append(Segmented(ci, [(e, SHORT_NAMES.get(e, e)) for e in RAINBOW_EFFECTS],
+                                          self.effect_var, command=self._effect_changed, columns=4))
+        self.effect_segs[1].pack(anchor="w")
 
         self.color_box = tk.Frame(ci, bg=CARD)
-        self.color_box.pack(fill="x", pady=(8, 0))
-        field_label(self.color_box, "COLOR · click or drag, the keys follow live").pack(anchor="w")
+        self.color_hint = field_label(self.color_box, "")
+        self.color_hint.pack(anchor="w")
         pick = tk.Frame(self.color_box, bg=CARD)
         pick.pack(anchor="w", pady=(6, 0))
         self.palette = tk.Canvas(pick, width=PAL_W, height=PAL_H, highlightthickness=0, cursor="crosshair", bg=CARD)
@@ -569,58 +590,57 @@ class App:
         self.palette.bind("<B1-Motion>", self._palette_drag)
         self.palette.bind("<ButtonRelease-1>", lambda e: self._live_release())
 
-        sw = tk.Frame(pick, bg=CARD)
-        sw.pack(side="left", padx=(16, 0), fill="y")
-        self.swatch = tk.Label(sw, bg=self.cfg["rgb_color"], width=9, height=4, cursor="hand2")
-        self.swatch.pack()
-        self.swatch.bind("<Button-1>", lambda e: self._pick_color())
-        self.hex_lbl = tk.Label(sw, text=self.cfg["rgb_color"].upper(), font=F_BOLD, bg=CARD, fg=FG)
-        self.hex_lbl.pack(pady=(6, 0))
-        tk.Label(sw, text="click to edit", font=F_SMALL, bg=CARD, fg=FAINT).pack()
+        side = tk.Frame(pick, bg=CARD)
+        side.pack(side="left", padx=(12, 0), fill="y")
+        self.target_var = tk.StringVar(value="color")
+        self.swatches = {}
+        for key, label in (("color", "A"), ("color2", "B")):
+            box = tk.Frame(side, bg=CARD)
+            box.pack(side="left", padx=(0, 8), anchor="n")
+            sw = tk.Label(box, width=5, height=3, cursor="hand2", highlightthickness=3,
+                          highlightbackground=CARD, highlightcolor=CARD)
+            sw.pack()
+            sw.bind("<Button-1>", lambda e, k=key: self._select_target(k))
+            hx = tk.Label(box, text="", font=F_SMALL, bg=CARD, fg=FG)
+            hx.pack(pady=(4, 0))
+            ed = tk.Label(box, text=f"edit {label}…", font=F_SMALL, bg=CARD, fg=ACCENT, cursor="hand2")
+            ed.pack()
+            ed.bind("<Button-1>", lambda e, k=key: self._pick_color(k))
+            self.swatches[key] = (box, sw, hx)
 
-        pr = tk.Frame(self.color_box, bg=CARD)
-        pr.pack(anchor="w", pady=(12, 0))
+        prs = tk.Frame(self.color_box, bg=CARD)
+        prs.pack(anchor="w", pady=(12, 0))
         for c in PRESETS:
-            b = tk.Label(pr, bg=c, width=4, height=1, cursor="hand2")
+            b = tk.Label(prs, bg=c, width=4, height=1, cursor="hand2")
             b.pack(side="left", padx=(0, 6))
             b.bind("<Button-1>", lambda e, c=c: self._pick_and_send(c))
-        self._place_marker(self.cfg["rgb_color"])
 
         # settings
         so, si = card(grid, "Settings")
         so.grid(row=0, column=1, sticky="nsew")
-        si.config(width=300)
         field_label(si, "BRIGHTNESS").pack(anchor="w", pady=(12, 0))
         br = tk.Frame(si, bg=CARD)
         br.pack(fill="x", pady=(4, 12))
-        self.bright_var = tk.IntVar(value=self.cfg["rgb_brightness"])
-        Slider(br, self.bright_var, 5, 100, length=210, command=lambda v: self._on_bright(),
-               on_press=self._start_drag, on_release=self._live_release).pack(side="left")
+        self.bright_var = tk.IntVar(value=100)
+        self.bright_slider = Slider(br, self.bright_var, 5, 100, length=210, command=lambda v: self._on_bright(),
+                                    on_press=self._start_drag, on_release=self._live_release)
+        self.bright_slider.pack(side="left")
         self.bright_lbl = tk.Label(br, text="", width=5, font=F_BOLD, bg=CARD, fg=FG, anchor="e")
         self.bright_lbl.pack(side="left", padx=(8, 0))
 
         self.speed_box = tk.Frame(si, bg=CARD)
-        self.speed_box.pack(fill="x")
         field_label(self.speed_box, "SPEED").pack(anchor="w")
         spf = tk.Frame(self.speed_box, bg=CARD)
         spf.pack(fill="x", pady=(4, 12))
-        self.speed_var = tk.IntVar(value=self.cfg["rgb_speed"])
-        Slider(spf, self.speed_var, 1, 10, length=210,
-               command=lambda v: self.speed_lbl.config(text=str(v))).pack(side="left")
-        self.speed_lbl = tk.Label(spf, text=str(self.cfg["rgb_speed"]), width=5, font=F_BOLD, bg=CARD, fg=FG,
-                                  anchor="e")
+        self.speed_var = tk.IntVar(value=5)
+        self.speed_slider = Slider(spf, self.speed_var, 1, 10, length=210, command=lambda v: self._on_speed(),
+                                   on_press=self._start_drag, on_release=self._live_release)
+        self.speed_slider.pack(side="left")
+        self.speed_lbl = tk.Label(spf, text="", width=5, font=F_BOLD, bg=CARD, fg=FG, anchor="e")
         self.speed_lbl.pack(side="left", padx=(8, 0))
 
         self.settings_anchor = tk.Frame(si, bg=CARD)
         self.settings_anchor.pack(fill="x")
-        prof = tk.Frame(self.settings_anchor, bg=CARD)
-        prof.pack(fill="x", pady=(4, 2))
-        self.layers_var = tk.BooleanVar(value=self.cfg["rgb_all_layers"])
-        Toggle(prof, self.layers_var).pack(side="left")
-        tk.Label(prof, text="All 4 on-board profiles", font=F_BODY, bg=CARD, fg=FG).pack(side="left", padx=8)
-        tk.Label(self.settings_anchor, text="Off: only the base profile changes.", font=F_SMALL, bg=CARD,
-                 fg=FAINT).pack(anchor="w", pady=(0, 12))
-
         field_label(self.settings_anchor, "LIVE PREVIEW").pack(anchor="w")
         self.live_var = tk.StringVar(value=self.cfg["live_mode"])
         self.live_seg = Segmented(self.settings_anchor, [("fast", "Fast"), ("compatible", "Compatible")],
@@ -633,34 +653,101 @@ class App:
 
         btns = tk.Frame(si, bg=CARD)
         btns.pack(side="bottom", fill="x", pady=(16, 0))
-        self.apply_btn = Button(btns, "Apply to keyboard", self._apply_rgb, "primary")
+        self.apply_btn = Button(btns, "Save", self._apply_rgb, "primary")
         self.apply_btn.pack(fill="x")
-        Button(btns, "Lights off", lambda: self._apply_rgb(off=True)).pack(fill="x", pady=(8, 0))
+        self.apply_all_btn = Button(btns, "Save all 4 profiles", self._apply_all)
+        self.apply_all_btn.pack(fill="x", pady=(8, 0))
+        Button(btns, "Lights off", lambda: self._apply_rgb(off=True), "ghost").pack(fill="x", pady=(8, 0))
 
-        self._on_bright(update_only=True)
-        self._effect_changed()
+        self._load_profile()
         return page
 
-    def _on_bright(self, update_only=False):
-        self.bright_lbl.config(text=f"{int(self.bright_var.get())}%")
-        if not update_only and self.dragging:
-            self._live_push()
+    # ---- profile state ----
+    def _prof(self):
+        return self.cfg["profiles"][self.profile_var.get()]
 
-    def _effect_changed(self):
+    def _layer(self):
+        return PROFILE_LAYERS[self.profile_var.get()]
+
+    def _profile_name(self):
+        return PROFILE_NAMES[self.profile_var.get()]
+
+    def _profile_changed(self):
+        self.cfg["profile"] = self.profile_var.get()
+        save_config(self.cfg)
+        self._load_profile()
+
+    def _load_profile(self):
+        p = self._prof()
+        self.effect_var.set(p["effect"] if p["effect"] in EFFECT_USES_COLOR | set(RAINBOW_EFFECTS) else "Solid color")
+        self.bright_var.set(p["brightness"])
+        self.speed_var.set(p["speed"])
+        self.bright_slider.draw()
+        self.speed_slider.draw()
+        self.bright_lbl.config(text=f"{p['brightness']}%")
+        self.speed_lbl.config(text=str(p["speed"]))
+        self.apply_btn.config(text=f"Save to {self._profile_name()}")
+        self.profile_seg._paint()
+        self.target_var.set("color")
+        self._update_swatches()
+        self._effect_changed(save=False)
+
+    def _effect_changed(self, save=True):
+        p = self._prof()
         e = self.effect_var.get()
+        p["effect"] = e
+        if save:
+            save_config(self.cfg)
+        for seg in self.effect_segs:
+            seg._paint()
         if e in EFFECT_USES_COLOR:
-            self.color_box.pack(fill="x", pady=(8, 0))
+            self.color_box.pack(fill="x", pady=(12, 0))
         else:
             self.color_box.pack_forget()
+        two = e in EFFECT_USES_COLOR2
+        box_b = self.swatches["color2"][0]
+        if two:
+            box_b.pack(side="left", padx=(0, 8), anchor="n")
+            self.color_hint.config(text="COLORS · pick swatch A or B, then click or drag on the palette")
+        else:
+            box_b.pack_forget()
+            self.color_hint.config(text="COLOR · click or drag, the keys follow live")
+            if self.target_var.get() == "color2":
+                self._select_target("color")
         if e in EFFECT_USES_SPEED:
             self.speed_box.pack(fill="x", before=self.settings_anchor)
         else:
             self.speed_box.pack_forget()
 
+    def _update_swatches(self):
+        p = self._prof()
+        for key, (box, sw, hx) in self.swatches.items():
+            sel = key == self.target_var.get()
+            sw.config(bg=p[key], highlightbackground=ACCENT if sel else CARD, highlightcolor=ACCENT if sel else CARD)
+            hx.config(text=p[key].upper())
+        self._place_marker(p[self.target_var.get()])
+
+    def _select_target(self, key):
+        self.target_var.set(key)
+        self._update_swatches()
+
+    def _on_bright(self):
+        v = int(self.bright_var.get())
+        self.bright_lbl.config(text=f"{v}%")
+        self._prof()["brightness"] = v
+        if self.dragging:
+            self._live_push()
+
+    def _on_speed(self):
+        v = int(self.speed_var.get())
+        self.speed_lbl.config(text=str(v))
+        self._prof()["speed"] = v
+        if self.dragging:
+            self._live_push()
+
     def _set_color(self, c):
-        self.cfg["rgb_color"] = c
-        self.swatch.config(bg=c)
-        self.hex_lbl.config(text=c.upper())
+        self._prof()[self.target_var.get()] = c
+        self._update_swatches()
 
     def _place_marker(self, c):
         x, y = hex_to_palette_xy(c)
@@ -670,28 +757,29 @@ class App:
         self.palette.coords(self.marker_o, x - 8, y - 8, x + 8, y + 8)
         self.palette.coords(self.marker, x - 7, y - 7, x + 7, y + 7)
 
-    def _pick_color(self):
-        c = colorchooser.askcolor(self.cfg["rgb_color"], title="Keyboard color")[1]
+    def _pick_color(self, key):
+        self._select_target(key)
+        c = colorchooser.askcolor(self._prof()[key], title=f"Color {'A' if key == 'color' else 'B'}")[1]
         if c:
             self._pick_and_send(c)
 
     def _pick_and_send(self, c):
         self._set_color(c)
-        self._place_marker(c)
         self._start_drag()
         self._live_push()
         self._live_release()
 
     # ---- live preview ----
     def _start_drag(self):
-        if self.effect_var.get() in EFFECT_USES_COLOR and not self.busy:
+        if not self.busy:
             self.dragging = True
 
     def _palette_drag(self, e):
         x = min(max(e.x, 0), PAL_W - 1)
         y = min(max(e.y, 0), PAL_H - 1)
+        self._prof()[self.target_var.get()] = palette_xy_to_hex(x, y)
+        self._update_swatches()
         self._move_marker(x, y)
-        self._set_color(palette_xy_to_hex(x, y))
         if not self.dragging:
             self._start_drag()
         self._live_push()
@@ -699,41 +787,54 @@ class App:
     def _live_push(self):
         if not self.dragging:
             return
-        rgb = scale_rgb(hex_to_rgb(self.cfg["rgb_color"]), int(self.bright_var.get()))
-        self.preview.push(rgb, self.live_var.get())
+        p = self._prof()
+        self.preview.push(preview_colors(p), effect_for(p), self._layer(), self.live_var.get())
 
     def _live_release(self):
         if not self.dragging:
             return
         self.dragging = False
-        effects, layers = self._current_effect()
-        if not self.preview.finish(effects, layers):
+        save_config(self.cfg)
+        if not self.preview.finish(effect_for(self._prof()), self._layer()):
             self._apply_rgb()
 
-    def _current_effect(self, off=False):
-        name = "Off" if off else self.effect_var.get()
-        bright = int(self.bright_var.get())
-        speed = int(round(self.speed_var.get()))
-        layers = ALL_LAYERS if self.layers_var.get() else (gk61.LAYER_BASE,)
-        self.cfg.update(rgb_effect=self.effect_var.get(), rgb_brightness=bright,
-                        rgb_speed=speed, rgb_all_layers=self.layers_var.get())
-        save_config(self.cfg)
-        return effect_for(name, self.cfg["rgb_color"], bright, speed), layers
-
+    # ---- saving ----
     def _apply_rgb(self, off=False):
         if self.preview.running:
             return
-        name = "Off" if off else self.effect_var.get()
-        effects, layers = self._current_effect(off)
-        self.flash("Sending to the keyboard…", MUTED)
+        if off:
+            self.effect_var.set("Off")
+            self._effect_changed()
+        p, layer, name = self._prof(), self._layer(), self._profile_name()
+        save_config(self.cfg)
+        effects = effect_for(p)
+        self.flash(f"Saving {name}…", MUTED)
 
         def done(_, err):
             if err:
                 self._keyboard_error(err)
             else:
-                self.flash(f"Saved to keyboard: {name}", OK)
+                self.flash(f"Saved to {name}: {p['effect']}", OK)
 
-        self._run_job(lambda kb: kb.set_lighting(effects, layers), done)
+        self._run_job(lambda kb: kb.set_lighting(effects, (layer,)), done)
+
+    def _apply_all(self):
+        if self.preview.running:
+            return
+        save_config(self.cfg)
+        items = [(effect_for(p), layer) for p, layer in zip(self.cfg["profiles"], PROFILE_LAYERS)]
+        show = self._layer()
+        self.flash("Saving all 4 profiles…", MUTED)
+
+        def done(_, err):
+            if err:
+                self._keyboard_error(err)
+            else:
+                self.flash("Saved all 4 profiles: " +
+                           ", ".join(f"{n}: {p['effect']}" for n, p in zip(PROFILE_NAMES, self.cfg["profiles"])), OK,
+                           8000)
+
+        self._run_job(lambda kb: kb.set_lighting_many(items, show), done)
 
     def _keyboard_error(self, err):
         self._set_kb_state(False)
@@ -747,6 +848,7 @@ class App:
             return
         self.busy = True
         self.apply_btn.set_enabled(False)
+        self.apply_all_btn.set_enabled(False)
 
         def work():
             result, err = keyboard_job(fn)
@@ -847,6 +949,7 @@ class App:
                     done, result, err = data
                     self.busy = False
                     self.apply_btn.set_enabled(True)
+                    self.apply_all_btn.set_enabled(True)
                     done(result, err)
                 elif kind == "preview_fallback":
                     self.live_var.set("compatible")
@@ -860,7 +963,7 @@ class App:
                     else:
                         if hasattr(self, "kb_info"):
                             self._set_kb_state(True)
-                        self.flash(f"Saved to keyboard: {self.effect_var.get()}  {self.cfg['rgb_color'].upper()}", OK)
+                        self.flash(f"Saved to {self._profile_name()}: {self._prof()['effect']}", OK)
                     if self.dragging:
                         self._live_push()
                 elif kind == "error":

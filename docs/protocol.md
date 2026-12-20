@@ -66,6 +66,20 @@ uint16 v1           360 / count (RGB cycle) or 100 / count (breathing)
 uint16 v2           0, or "stay" time for breathing
 ```
 
+**How TurboRGB builds its effects** (see `turborgb/lighting.py`). Each effect combines these two parts:
+
+| Effect | Frames | Params |
+|---|---|---|
+| Solid, Breathing, Color fade, Cycle | one frame, all LEDs | one param for all LEDs (mono / breathing / RGB) |
+| Gradient, Gradient breathing | one frame, all LEDs | one mono or breathing param per key column, colors blended from A to B |
+| Wave, Vertical, Diagonal | 50 frames, all LEDs | one RGB-cycle param per column, row or diagonal, each starting at a different hue |
+| Scanner | one frame per bar position, there and back | one mono param |
+| Sparkle, Rainbow sparkle | 24 frames, a random quarter of the keys each | one mono param, or one RGB-cycle param per column |
+
+Speed sets each param's period and how many ticks each frame is held. Every effect is kept under about 2.5 KB per profile, close to the size of the official effects.
+
+**Profiles.** Each profile (`21`/`27` with layer 1–4) has its own table, so *Save all 4 profiles* writes four different tables and then shows the profile being edited.
+
 **LED numbering.** An LED's *location code* is `row × 22 + column`. Whole-keyboard effects simply set all 176 bits, so they work on every GK6X layout. The rainbow wave gives each of the 22 columns its own RGB-cycle param with a different starting hue.
 
 ## What TurboRGB sends

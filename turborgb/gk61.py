@@ -341,19 +341,32 @@ class GK61:
     def set_layer(self, layer):
         self.command(OP_SET_LAYER, layer)
 
-    def realtime_frame(self, rgb):
-        """Show one color on every LED right now (driver layer, nothing saved)."""
-        r, g, b = rgb
-        data = bytes((r, g, b, 0xFF)) * RT_LEDS
+    def realtime_colors(self, colors):
+        """Show one color per LED right now (driver layer, nothing saved). colors: RT_LEDS (r, g, b)."""
+        data = b"".join(bytes((r, g, b, 0xFF)) for r, g, b in colors[:RT_LEDS])
+        data += bytes(4) * (RT_LEDS - min(len(colors), RT_LEDS))
         self.command(OP_DRIVER_REALTIME, RT_UPDATE, data)
         self.command(OP_DRIVER_REALTIME, RT_COMPLETE)
+
+    def realtime_frame(self, rgb):
+        """Show one color on every LED right now."""
+        self.realtime_colors([rgb] * RT_LEDS)
 
     def set_lighting(self, effects, layers=(LAYER_BASE, LAYER_1, LAYER_2, LAYER_3)):
         data = encode_effects(effects)
         for layer in layers:
-            self.command(OP_LAYER_RESET_DATA_TYPE, layer, None, DATA_TYPE_LIGHTING)
-            self.command(OP_LAYER_SET_LIGHT_VALUES, layer, data)
+            self._write_lighting(layer, data)
         self.set_layer(layers[0])  # makes the keyboard reload the layer
+
+    def set_lighting_many(self, items, show_layer):
+        """Different effects per profile: items = [(effects, layer), ...]; then show show_layer."""
+        for effects, layer in items:
+            self._write_lighting(layer, encode_effects(effects))
+        self.set_layer(show_layer)
+
+    def _write_lighting(self, layer, data):
+        self.command(OP_LAYER_RESET_DATA_TYPE, layer, None, DATA_TYPE_LIGHTING)
+        self.command(OP_LAYER_SET_LIGHT_VALUES, layer, data)
 
 
 class HidTransport:
