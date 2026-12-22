@@ -3,6 +3,7 @@
 import ctypes
 import os
 import queue
+import random
 import subprocess
 import sys
 import threading
@@ -12,11 +13,12 @@ from tkinter import ttk, colorchooser, messagebox
 from . import APP_NAME, __version__, gk61
 from .config import CONFIG_DIR, load_config, save_config, setup_logging
 from .devices import detect_keyboards
-from .lighting import (COLOR_EFFECTS, EFFECT_USES_COLOR, EFFECT_USES_COLOR2, EFFECT_USES_SPEED, PROFILE_LAYERS,
-                       PROFILE_NAMES, RAINBOW_EFFECTS, LivePreview, effect_for, hex_to_rgb, hsv_hex,
-                       keyboard_job, preview_colors)
+from .lighting import (COLOR_EFFECTS, EFFECT_USES_COLOR, EFFECT_USES_COLOR2, EFFECT_USES_SMOOTH, EFFECT_USES_SPEED,
+                       MOVING, PROFILE_LAYERS, PROFILE_NAMES, RAINBOW_EFFECTS, LivePreview, PcPlayer, effect_for,
+                       hex_to_rgb, hsv_hex, keyboard_job, preview_colors, set_model)
 from .keystats import KeyStats
-from .monitor import KeyboardView
+from .monitor import KeyboardView, MiniKeyboard
+from .motion import drift_rate
 from .turbo import IS_WINDOWS, TurboEngine, is_admin, key_name
 
 # ---------------------------------------------------------------------------
@@ -46,7 +48,8 @@ F_BIG = (FONT, 22, "bold")
 
 PRESETS = ("#ff2d55", "#ff9500", "#ffd60a", "#3ecf8e", "#00c8ff", "#5b8cff", "#bf5af2", "#ffffff")
 PAL_W, PAL_H = 330, 150
-SHORT_NAMES = {"Two-color fade (beta)": "A ↔ B fade (beta)", "Color cycle": "Cycle", "Rainbow wave": "Wave →", "Rainbow wave (reverse)": "Wave ←",
+SHORT_NAMES = {"Two-color fade (beta)": "A ↔ B fade (beta)", "Color cycle": "Cycle",
+               "Rainbow wave": "Wave →", "Rainbow wave (reverse)": "Wave ←",
                "Rainbow vertical": "Vertical", "Rainbow diagonal": "Diagonal", "Rainbow sparkle": "Sparkle"}
 
 
@@ -254,6 +257,10 @@ class App:
         self.engine.set_bindings(self.cfg["keys"])
         self.engine.monitor = self.cfg["monitor"]
         self.preview = LivePreview(self.events)
+        self.player = PcPlayer(self.events)
+        self._play_job = None          # countdown until unconfirmed PC playback stops
+        self._travel = 0.0
+        set_model(self.cfg["model_id"])
         if self.cfg["refresh_method"] in gk61.GK61.REFRESH_METHODS:
             gk61.GK61.refresh_method = self.cfg["refresh_method"]
         self.busy = False
@@ -266,8 +273,8 @@ class App:
         self._status_job = None
 
         root.title(APP_NAME)
-        root.geometry("1160x800")
-        root.minsize(1120, 760)
+        root.geometry("1160x860")
+        root.minsize(1120, 840)
         root.configure(bg=BG)
         self._window_chrome()
         self._ttk_style()
@@ -650,28 +657,115 @@ class App:
         self.speed_lbl = tk.Label(spf, text="", width=5, font=F_BOLD, bg=CARD, fg=FG, anchor="e")
         self.speed_lbl.pack(side="left", padx=(8, 0))
 
+        self.smooth_box = tk.Frame(si, bg=CARD)
+        field_label(self.smooth_box, "SMOOTHNESS").pack(anchor="w")
+        smf = tk.Frame(self.smooth_box, bg=CARD)
+        smf.pack(fill="x", pady=(4, 10))
+        self.smooth_var = tk.IntVar(value=10)
+        self.smooth_slider = Slider(smf, self.smooth_var, 1, 10, length=210, command=lambda v: self._on_smooth(),
+                                    on_press=self._start_drag, on_release=self._live_release)
+        self.smooth_slider.pack(side="left")
+        self.smooth_lbl = tk.Label(smf, text="", width=5, font=F_BOLD, bg=CARD, fg=FG, anchor="e")
+        self.smooth_lbl.pack(side="left", padx=(8, 0))
+        self.mini = MiniKeyboard(self.smooth_box)
+        self.mini.pack(anchor="w", pady=(0, 10))
+
+        self.moving_box = tk.Frame(si, bg=CARD)
+        Button(self.moving_box, "New random path", self._new_path).pack(fill="x")
+        self.play_btn = Button(self.moving_box, "Play from this PC", self._play_clicked)
+        self.play_btn.pack(fill="x", pady=(8, 0))
+        self.stop_btn = Button(self.moving_box, "Stop", self._play_stop, "danger")
+        self.play_hint = tk.Label(self.moving_box, font=F_SMALL, bg=CARD, fg=FAINT, justify="left", wraplength=260)
+        self.play_hint.pack(anchor="w", pady=(6, 0))
+
         self.settings_anchor = tk.Frame(si, bg=CARD)
         self.settings_anchor.pack(fill="x")
-        field_label(self.settings_anchor, "LIVE PREVIEW").pack(anchor="w")
+        tk.Frame(self.settings_anchor, bg=CARD, height=1).pack()     # lets the frame shrink when live_box is hidden
+        self.live_box = tk.Frame(self.settings_anchor, bg=CARD)
+        field_label(self.live_box, "LIVE PREVIEW").pack(anchor="w")
         self.live_var = tk.StringVar(value=self.cfg["live_mode"])
-        self.live_seg = Segmented(self.settings_anchor, [("fast", "Fast"), ("compatible", "Compatible")],
+        self.live_seg = Segmented(self.live_box, [("fast", "Fast"), ("compatible", "Compatible")],
                                   self.live_var,
                                   command=lambda: (self.cfg.update(live_mode=self.live_var.get()),
                                                    save_config(self.cfg)))
         self.live_seg.pack(anchor="w", pady=(4, 2))
-        tk.Label(self.settings_anchor, text="Compatible works on every GK61 but updates\nabout 5 times a second.",
+        tk.Label(self.live_box, text="Compatible works on every GK61 but updates\nabout 5 times a second.",
                  font=F_SMALL, bg=CARD, fg=FAINT, justify="left").pack(anchor="w")
 
         btns = tk.Frame(si, bg=CARD)
         btns.pack(side="bottom", fill="x", pady=(16, 0))
         self.apply_btn = Button(btns, "Save", self._apply_rgb, "primary")
         self.apply_btn.pack(fill="x")
-        self.apply_all_btn = Button(btns, "Save all 4 profiles", self._apply_all)
-        self.apply_all_btn.pack(fill="x", pady=(8, 0))
-        Button(btns, "Lights off", lambda: self._apply_rgb(off=True), "ghost").pack(fill="x", pady=(8, 0))
+        more = tk.Frame(btns, bg=CARD)
+        more.pack(fill="x", pady=(8, 0))
+        self.apply_all_btn = Button(more, "Save all 4", self._apply_all)
+        self.apply_all_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        Button(more, "Lights off", lambda: self._apply_rgb(off=True)).pack(side="left", fill="x", expand=True)
 
+        self._set_play_state("idle")
         self._load_profile()
+        self.root.after(100, self._animate_mini)
         return page
+
+    # ---- moving gradient ----
+    def _on_smooth(self):
+        v = int(self.smooth_var.get())
+        self.smooth_lbl.config(text=str(v))
+        self._prof()["smooth"] = v
+        if self.dragging:
+            self._live_push()
+
+    def _new_path(self):
+        self._prof()["seed"] = random.randrange(1, 1_000_000)
+        save_config(self.cfg)
+        self.player.update(self._prof())
+
+    def _animate_mini(self):
+        """On-screen preview of the gradient effects, at the chosen speed and smoothness."""
+        p = self._prof()
+        if self.current == "lighting" and p["effect"] in EFFECT_USES_SMOOTH:
+            self._travel += 0.066 * drift_rate(p["speed"])
+            self.mini.show(preview_colors(p, self._travel))
+        self.root.after(66, self._animate_mini)
+
+    def _set_play_state(self, state, seconds=0):
+        """idle, trial (stops by itself unless confirmed) or playing."""
+        self.play_state = state
+        if state == "idle":
+            self.play_btn.config(text="Play from this PC")
+            self.stop_btn.pack_forget()
+            self.play_hint.config(text="Save stores a short loop in the keyboard. Playing from this PC never "
+                                       "repeats, but needs TurboRGB open.")
+            return
+        self.play_btn.config(text=f"It works, keep playing ({seconds})" if state == "trial" else "Playing")
+        self.stop_btn.pack(fill="x", pady=(8, 0), after=self.play_btn)
+        self.play_hint.config(text="Check that the colors move and the keys still type. It stops by itself if "
+                                   "you do nothing." if state == "trial" else "Sliders and colors apply right away.")
+
+    def _play_clicked(self):
+        if self.play_state == "trial":
+            self._cancel_countdown()
+            self._set_play_state("playing")
+        elif self.play_state == "idle" and not self.busy and not self.preview.running:
+            self.player.start(self._prof(), self._layer())
+            self._countdown(15)
+
+    def _countdown(self, left):
+        if left <= 0:
+            self._play_stop()
+            return
+        self._set_play_state("trial", left)
+        self._play_job = self.root.after(1000, lambda: self._countdown(left - 1))
+
+    def _cancel_countdown(self):
+        if self._play_job:
+            self.root.after_cancel(self._play_job)
+            self._play_job = None
+
+    def _play_stop(self):
+        self._cancel_countdown()
+        self.player.stop()
+        self._set_play_state("idle")
 
     # ---- profile state ----
     def _prof(self):
@@ -684,6 +778,7 @@ class App:
         return PROFILE_NAMES[self.profile_var.get()]
 
     def _profile_changed(self):
+        self._play_stop()
         self.cfg["profile"] = self.profile_var.get()
         save_config(self.cfg)
         self._load_profile()
@@ -697,6 +792,9 @@ class App:
         self.speed_slider.draw()
         self.bright_lbl.config(text=f"{p['brightness']}%")
         self.speed_lbl.config(text=str(p["speed"]))
+        self.smooth_var.set(p["smooth"])
+        self.smooth_slider.draw()
+        self.smooth_lbl.config(text=str(p["smooth"]))
         self.apply_btn.config(text=f"Save to {self._profile_name()}")
         self.profile_seg._paint()
         self.target_var.set("color")
@@ -709,6 +807,8 @@ class App:
         p["effect"] = e
         if save:
             save_config(self.cfg)
+        if e != MOVING:
+            self._play_stop()
         for seg in self.effect_segs:
             seg._paint()
         if e in EFFECT_USES_COLOR:
@@ -729,6 +829,17 @@ class App:
             self.speed_box.pack(fill="x", before=self.settings_anchor)
         else:
             self.speed_box.pack_forget()
+        if e in EFFECT_USES_SMOOTH:
+            self.smooth_box.pack(fill="x", before=self.settings_anchor)
+        else:
+            self.smooth_box.pack_forget()
+        if e == MOVING:
+            self.color_hint.config(text="COLORS · pick swatch A or B, set the look, then Save or Play")
+            self.live_box.pack_forget()
+            self.moving_box.pack(fill="x", before=self.settings_anchor)
+        else:
+            self.moving_box.pack_forget()
+            self.live_box.pack(fill="x")
 
     def _update_swatches(self):
         p = self._prof()
@@ -799,6 +910,9 @@ class App:
         if not self.dragging:
             return
         p = self._prof()
+        if p["effect"] == MOVING:          # about 6 seconds to store, so only on Save
+            self.player.update(p)
+            return
         self.preview.push(preview_colors(p), effect_for(p), self._layer(), self.live_var.get())
 
     def _live_release(self):
@@ -806,6 +920,8 @@ class App:
             return
         self.dragging = False
         save_config(self.cfg)
+        if self._prof()["effect"] == MOVING:
+            return
         if not self.preview.finish(effect_for(self._prof()), self._layer()):
             self._apply_rgb()
 
@@ -819,7 +935,7 @@ class App:
         p, layer, name = self._prof(), self._layer(), self._profile_name()
         save_config(self.cfg)
         effects = effect_for(p)
-        self.flash(f"Saving {name}…", MUTED)
+        self.flash(f"Saving {name}…" + (" This one takes a few seconds." if p["effect"] == MOVING else ""), MUTED, 15000)
 
         def done(_, err):
             if err:
@@ -857,6 +973,8 @@ class App:
     def _run_job(self, fn, done):
         if self.busy or self.preview.running:
             return
+        if self.player.running:
+            self._play_stop()
         self.busy = True
         self.apply_btn.set_enabled(False)
         self.apply_all_btn.set_enabled(False)
@@ -873,6 +991,11 @@ class App:
                 self._set_kb_state(False)
             else:
                 self.kb_info = info
+                set_model(info[2])
+                self.mini.rebuild()
+                if self.cfg["model_id"] != info[2]:
+                    self.cfg["model_id"] = info[2]
+                    save_config(self.cfg)
                 self._set_kb_state(True)
 
         self._run_job(lambda kb: (kb.model_name, kb.firmware_version, kb.model_id), done)
@@ -1157,6 +1280,11 @@ class App:
                     save_config(self.cfg)
                     self.live_seg._paint()
                     self.flash("Fast preview isn't supported by this keyboard. Switched to Compatible.", WARN, 8000)
+                elif kind == "playback_done":
+                    self._cancel_countdown()
+                    self._set_play_state("idle")
+                    if data:
+                        self.flash(f"Playback stopped: {data}", BAD, 8000)
                 elif kind == "preview_done":
                     if data:
                         self._keyboard_error(data)
@@ -1173,6 +1301,7 @@ class App:
         self.root.after(30, self._poll)
 
     def _close(self):
+        self.player.stop()
         self.engine.shutdown()
         self.root.destroy()
 

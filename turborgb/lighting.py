@@ -6,7 +6,7 @@ The keyboard plays effects made of two parts (see docs/protocol.md):
   params  - how a group of LEDs is colored: a fixed color, a hue cycle, or breathing
 Every effect below is built from those parts, so it runs on the keyboard by itself.
 
-LED location codes are row * 22 + column. The GK61's keys use columns 0-14.
+LED numbering differs between boards: effects use positions from layouts.py (see set_model).
 """
 
 import colorsys
@@ -14,12 +14,21 @@ import random
 import threading
 import time
 
-from . import gk61
+from . import gk61, layouts
+from .motion import LOOP_FRAMES, Motion, drift_rate, sharpen
 
 COLS = 15                     # key columns on a 60% board
-ROWS = gk61.NUM_LOCATIONS // gk61.ROW_WIDTH
 ALL = range(gk61.NUM_LOCATIONS)
 MAX_FRAME_RECORDS = 96        # keeps every upload small (each frame record is 26 bytes)
+
+layout = layouts.WIDE
+
+
+def set_model(model_id):
+    """Use the LED numbering of the connected keyboard."""
+    global layout
+    layout = layouts.layout_for(model_id)
+
 
 # name -> (colors used, uses speed, group)
 EFFECT_INFO = {
@@ -27,6 +36,7 @@ EFFECT_INFO = {
     "Breathing":              (1, True,  "color"),
     "Gradient":               (2, False, "color"),
     "Gradient breathing":     (2, True,  "color"),
+    "Moving gradient":        (2, True,  "color"),
     "Color fade":             (1, True,  "color"),
     "Scanner":                (1, True,  "color"),
     "Sparkle":                (1, True,  "color"),
@@ -45,6 +55,8 @@ RAINBOW_EFFECTS = [e for e, (_, _, g) in EFFECT_INFO.items() if g == "rainbow"]
 EFFECT_USES_COLOR = {e for e, (n, _, _) in EFFECT_INFO.items() if n >= 1}
 EFFECT_USES_COLOR2 = {e for e, (n, _, _) in EFFECT_INFO.items() if n >= 2}
 EFFECT_USES_SPEED = {e for e, (_, s, _) in EFFECT_INFO.items() if s}
+EFFECT_USES_SMOOTH = {"Gradient", "Gradient breathing", "Moving gradient"}
+MOVING = "Moving gradient"
 
 PROFILE_NAMES = ["Base", "Profile 1", "Profile 2", "Profile 3"]
 PROFILE_LAYERS = (gk61.LAYER_BASE, gk61.LAYER_1, gk61.LAYER_2, gk61.LAYER_3)
@@ -79,25 +91,12 @@ def lerp_rgb(a, b, t):
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
-def column_t(col):
-    """0..1 position of a column across the keys (side LEDs past the last key count as the edge)."""
-    return min(col, COLS - 1) / (COLS - 1)
-
-
-def column(col):
-    return [r * gk61.ROW_WIDTH + col for r in range(ROWS)]
-
-
 def column_groups():
-    """(t, locations) per key column; columns past the last key (side LEDs) join the last group."""
-    groups = [(column_t(c), column(c)) for c in range(COLS)]
-    for c in range(COLS, gk61.ROW_WIDTH):
-        groups[-1][1].extend(column(c))
-    return groups
-
-
-def row(r):
-    return [r * gk61.ROW_WIDTH + c for c in range(gk61.ROW_WIDTH)]
+    """(t, locations) per key column, t = 0 at the left edge and 1 at the right."""
+    groups = [[] for _ in range(COLS)]
+    for loc, (x, _) in enumerate(layout.pos):
+        groups[round(x * (COLS - 1))].append(loc)
+    return [(c / (COLS - 1), locs) for c, locs in enumerate(groups)]
 
 
 # --------------------------------------------------------------------------
@@ -129,15 +128,25 @@ def breathing(a, speed):
     return gk61.breathing(a, speed)
 
 
-def gradient(a, b):
-    params = [P(gk61.COLOR_MONO, lerp_rgb(a, b, t), locs) for t, locs in column_groups()]
+def gradient(a, b, smooth=10):
+    params = [P(gk61.COLOR_MONO, lerp_rgb(a, b, sharpen(t, smooth)), locs) for t, locs in column_groups()]
     return [E([(1, ALL)], params)]
 
 
-def gradient_breathing(a, b, speed):
+def gradient_breathing(a, b, speed, smooth=10):
     n = breath_period(speed)
-    params = [P(gk61.COLOR_BREATHING, lerp_rgb(a, b, t), locs, count=n, stay=5) for t, locs in column_groups()]
+    params = [P(gk61.COLOR_BREATHING, lerp_rgb(a, b, sharpen(t, smooth)), locs, count=n, stay=5)
+              for t, locs in column_groups()]
     return [E([(1, ALL)], params)]
+
+
+def moving_gradient(a, b, speed, smooth, seed):
+    """A loop of full-color frames, stored in the keyboard."""
+    m = Motion(seed, speed, smooth)
+    locs, positions = list(layout.keys), list(layout.keys.values())
+    return [gk61.FrameAnimation([
+        {loc: lerp_rgb(a, b, t) for loc, t in zip(locs, m.loop(positions, i / LOOP_FRAMES))}
+        for i in range(LOOP_FRAMES)])]
 
 
 def two_color_fade(a, b, speed):
@@ -159,15 +168,14 @@ def scanner(a, speed, width=3):
     path = list(range(COLS)) + list(range(COLS - 2, 0, -1))
     frames = []
     for pos in path:
-        lit = [loc for c in range(gk61.ROW_WIDTH) if abs(min(c, COLS - 1) - pos) < width / 2 + 0.01
-               for loc in column(c)]
+        lit = [loc for loc, (x, _) in enumerate(layout.pos) if abs(x * (COLS - 1) - pos) < width / 2 + 0.01]
         frames.append((hold, lit))
     return [E(frames, [P(gk61.COLOR_MONO, a)])]
 
 
 def _sparkle_frames(speed, seed=61):
     rnd = random.Random(seed)
-    keys = [r * gk61.ROW_WIDTH + c for r in range(5) for c in range(COLS)]
+    keys = sorted(layout.keys)
     hold = frame_hold(speed)
     count = min(24, MAX_FRAME_RECORDS // hold)
     return [(hold, rnd.sample(keys, len(keys) // 4)) for _ in range(count)]
@@ -191,27 +199,27 @@ def rainbow(direction, speed):
     n = hue_period(speed)
     groups = {}
     for loc in ALL:
-        r, c = divmod(loc, gk61.ROW_WIDTH)
-        t = column_t(c)
+        t, y = layout.pos[loc]
         if direction == "vertical":
-            key = min(r, 4) / 4
+            key = y
         elif direction == "diagonal":
-            key = (t + min(r, 4) / 4) / 2
+            key = (t + y) / 2
         elif direction == "reverse":
             key = 1 - t
         else:
             key = t
-        groups.setdefault(round(key * 15) / 15, []).append(loc)   # at most 16 color groups
+        groups.setdefault(round(key * (COLS - 1)) / (COLS - 1), []).append(loc)   # at most 15 groups
     params = [P(gk61.COLOR_RGB, hue_rgb(k * 0.85), locs, count=n) for k, locs in sorted(groups.items())]
     return [E([(50, ALL)], params)]
 
 
-def build_effect(name, a, b, speed):
+def build_effect(name, a, b, speed, smooth=10, seed=1):
     builders = {
         "Solid color": lambda: solid(a),
         "Breathing": lambda: breathing(a, speed),
-        "Gradient": lambda: gradient(a, b),
-        "Gradient breathing": lambda: gradient_breathing(a, b, speed),
+        "Gradient": lambda: gradient(a, b, smooth),
+        "Gradient breathing": lambda: gradient_breathing(a, b, speed, smooth),
+        MOVING: lambda: moving_gradient(a, b, speed, smooth, seed),
         "Color fade": lambda: color_fade(a, speed),
         "Two-color fade (beta)": lambda: two_color_fade(a, b, speed),
         "Scanner": lambda: scanner(a, speed),
@@ -229,33 +237,33 @@ def build_effect(name, a, b, speed):
 def effect_for(p):
     """Effects for a profile's settings dict, with brightness applied to every color."""
     bright = p["brightness"]
-    effects = build_effect(p["effect"], hex_to_rgb(p["color"]), hex_to_rgb(p["color2"]), p["speed"])
+    a, b = hex_to_rgb(p["color"]), hex_to_rgb(p["color2"])
+    if p["effect"] == MOVING:
+        a, b = scale_rgb(a, bright), scale_rgb(b, bright)
+    effects = build_effect(p["effect"], a, b, p["speed"], p.get("smooth", 10), p.get("seed", 1))
     for e in effects:
         for prm in e.params:
             prm.rgb = scale_rgb(prm.rgb, bright)
     return effects
 
 
-def preview_colors(p):
-    """One color per LED (location code) approximating the effect, for the real-time preview."""
+def preview_colors(p, travel=0.0):
+    """One color per LED (location code) approximating the effect, for previews and PC playback."""
     name, bright = p["effect"], p["brightness"]
     a = scale_rgb(hex_to_rgb(p["color"]), bright)
     b = scale_rgb(hex_to_rgb(p["color2"]), bright)
-    out = []
-    for loc in range(gk61.RT_LEDS):
-        r, c = divmod(loc, gk61.ROW_WIDTH)
-        t = column_t(c)
-        if name == "Off":
-            out.append((0, 0, 0))
-        elif name in EFFECT_USES_COLOR2:
-            out.append(lerp_rgb(a, b, t))
-        elif name in EFFECT_USES_COLOR:
-            out.append(a)
-        elif name == "Rainbow vertical":
-            out.append(scale_rgb(hue_rgb(min(r, 4) / 4 * 0.85), bright))
-        else:
-            out.append(scale_rgb(hue_rgb(t * 0.85), bright))
-    return out
+    pos = layout.pos[:gk61.RT_LEDS]
+    if name == "Off":
+        return [(0, 0, 0)] * len(pos)
+    if name == MOVING:
+        blend = Motion(p.get("seed", 1), p["speed"], p.get("smooth", 10)).at(pos, travel)
+        return [lerp_rgb(a, b, t) for t in blend]
+    if name in EFFECT_USES_COLOR2:
+        smooth = p.get("smooth", 10) if name in EFFECT_USES_SMOOTH else 10
+        return [lerp_rgb(a, b, sharpen(x, smooth)) for x, _ in pos]
+    if name in EFFECT_USES_COLOR:
+        return [a] * len(pos)
+    return [scale_rgb(hue_rgb((y if name == "Rainbow vertical" else x) * 0.85), bright) for x, y in pos]
 
 
 # --------------------------------------------------------------------------
@@ -371,3 +379,65 @@ class LivePreview:
             with self.cv:
                 self.running = False
             self.events.put(("preview_done", err))
+
+
+class PcPlayer:
+    """
+    Plays an effect from the PC: streams colors to the keyboard's driver layer, saving nothing.
+    The keyboard always goes back to its profile when playback stops, for whatever reason.
+    """
+
+    FPS = 20
+
+    def __init__(self, events):
+        self.events = events
+        self.profile = None
+        self.layer = gk61.LAYER_BASE
+        self._stop = threading.Event()
+        self._thread = None
+
+    @property
+    def running(self):
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, profile, layer):
+        self.stop()
+        self.profile, self.layer = dict(profile), layer
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def update(self, profile):
+        self.profile = dict(profile)
+
+    def stop(self):
+        self._stop.set()
+        if self.running:
+            self._thread.join(3)
+
+    def _run(self):
+        err = kb = None
+        try:
+            kb = gk61.GK61.open()
+            kb.set_layer(gk61.LAYER_DRIVER)
+            travel, last, frames, began = 0.0, time.monotonic(), 0, time.monotonic()
+            while not self._stop.is_set():
+                kb.stream_colors(preview_colors(self.profile, travel))
+                frames += 1
+                now = time.monotonic()
+                self._stop.wait(max(0.0, 1 / self.FPS - (now - last)))
+                now = time.monotonic()
+                travel += (now - last) * drift_rate(self.profile["speed"])
+                last = now
+            gk61.log.debug("pc playback: %d frames in %.1f s", frames, time.monotonic() - began)
+        except Exception as e:
+            gk61.log.warning("pc playback failed: %s", e)
+            err = str(e)
+        finally:
+            if kb is not None:
+                try:
+                    kb.set_layer(self.layer)
+                except Exception as e:
+                    err = err or str(e)
+                kb.close()
+            self.events.put(("playback_done", err))

@@ -8,6 +8,7 @@ app closes or you press Clear.
 import colorsys
 import tkinter as tk
 
+from . import lighting
 from .keystats import LAYOUT, WIDTH_UNITS
 
 KEY_BG = (0x23, 0x28, 0x35)
@@ -116,3 +117,30 @@ class KeyboardView(tk.Canvas):
         fill = mix(fill, (255, 255, 255), tg * 0.8)
         self.itemconfig(rect, fill=hex_rgb(fill))
         self.itemconfig(txt, fill="#111111" if max(g, tg) > 0.6 else KEY_FG)
+
+
+class MiniKeyboard(tk.Canvas):
+    """Small on-screen copy of the keyboard showing the colors of an effect."""
+
+    def __init__(self, parent, unit=17, gap=2, bg="#1b1f27"):
+        super().__init__(parent, width=WIDTH_UNITS * unit + gap, height=len(LAYOUT) * unit + gap, bg=bg,
+                         highlightthickness=0)
+        self.unit, self.gap = unit, gap
+        self.rebuild()
+
+    def rebuild(self):
+        """Match the LED numbering of the connected keyboard."""
+        self.delete("all")
+        self.rects = {}
+        codes = iter(lighting.layout.keys)
+        for r, row in enumerate(LAYOUT):
+            x = 0.0
+            for *_, width in row:
+                self.rects[next(codes)] = self.create_rectangle(
+                    x * self.unit + self.gap, r * self.unit + self.gap, (x + width) * self.unit, (r + 1) * self.unit,
+                    fill=hex_rgb(KEY_BG), width=0)
+                x += width
+
+    def show(self, colors):
+        for loc, rect in self.rects.items():
+            self.itemconfig(rect, fill=hex_rgb(colors[loc]))

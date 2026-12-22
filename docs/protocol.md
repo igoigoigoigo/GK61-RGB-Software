@@ -80,9 +80,19 @@ Speed sets each param's period and how many ticks each frame is held. Every effe
 
 **Color rules (params) and time.** A rule colors a fixed set of LEDs. It can hold a color, breathe it (fade to black), or cycle the hue around the whole wheel, but it can't move between two chosen colors. Frames only switch LEDs on and off. That's why a two-color fade isn't one of the documented building blocks. The beta *A ↔ B fade* tests whether overlapping rules (color A held, color B breathing) get blended by the firmware.
 
-**Profiles.** Each profile (`21`/`27` with layer 1–4) has its own table, so *Save all 4 profiles* writes four different tables and then shows the profile being edited.
+**Profiles.** Each profile (`21`/`27` with layer 1–4) has its own table, so *Save all 4* writes four different tables and then shows the profile being edited.
 
-**LED numbering.** An LED's *location code* is `row × 22 + column`. Whole-keyboard effects simply set all 176 bits, so they work on every GK6X layout. The rainbow wave gives each of the 22 columns its own RGB-cycle param with a different starting hue.
+**Full-color frames (type 0).** A frame record can also be `uint16 0, uint16 704, 176 × (R, G, B, 0xFF)`, a color for every LED, with no params (offset and count 0). The official software stores a single one. The *Moving gradient* stores 28 in a row (about 20 KB, the size of the largest official effect). Whether a given firmware plays them as an animation is unconfirmed.
+
+**LED numbering.** The *location code* of an LED depends on the board, chosen by model ID in `turborgb/layouts.py`:
+
+| Layout | Codes | Models |
+|---|---|---|
+| wide | `row × 22 + column` | most GK61 boards |
+| shifted | the same, one row further down | 655491085, 655491117 |
+| compact | keys numbered 0–62 in reading order | 656801820, 656801884, 656801885 (SK61) |
+
+Whole-keyboard effects set all 176 bits, so they work on every layout. Effects that depend on position ask the layout for each LED's x and y.
 
 ## What TurboRGB sends
 

@@ -36,7 +36,7 @@ INFO_BUFFERS = 0x09
 LAYER_BASE, LAYER_1, LAYER_2, LAYER_3 = 1, 2, 3, 4
 DATA_TYPE_LIGHTING = 6
 
-EFFECT_DYNAMIC = 3
+EFFECT_STATIC, EFFECT_DYNAMIC = 0, 3
 COLOR_MONO, COLOR_RGB, COLOR_BREATHING = 0, 1, 2
 
 MAX_EFFECTS = 32
@@ -168,6 +168,34 @@ class Effect:
     def total_frames(self):
         return sum(c for c, _ in self.frames)
 
+    def encode_frames(self):
+        return b"".join((struct.pack("<HH", EFFECT_DYNAMIC, 22) + _bits(locs)) * count for count, locs in self.frames)
+
+
+class FrameAnimation:
+    """
+    A color for every key in every frame, using the format's per-key RGB records (type 0).
+    The official software stores one such record; playing several in a row is experimental.
+    """
+
+    MAX_FRAMES = 28                       # about 20 KB, the size of the largest official effect
+
+    def __init__(self, frames):
+        self.colors = frames[:self.MAX_FRAMES]     # each frame: {location: (r, g, b)}
+        self.params = []
+
+    def total_frames(self):
+        return len(self.colors)
+
+    def encode_frames(self):
+        out = bytearray()
+        for frame in self.colors:
+            rec = bytearray(NUM_LOCATIONS * 4)
+            for loc, (r, g, b) in frame.items():
+                rec[loc * 4:loc * 4 + 4] = bytes((r, g, b, 0xFF))
+            out += struct.pack("<HH", EFFECT_STATIC, len(rec)) + rec
+        return bytes(out)
+
 
 def encode_effects(effects, fill_slots=True):
     """
@@ -181,9 +209,8 @@ def encode_effects(effects, fill_slots=True):
     header = []
     for e in effects[:MAX_EFFECTS]:
         d1 = len(body)
-        for count, locs in e.frames:
-            body += (struct.pack("<HH", EFFECT_DYNAMIC, 22) + _bits(locs)) * count
-        d2 = len(body)
+        body += e.encode_frames()
+        d2 = len(body) if e.params else 0
         for p in e.params:
             body += p.encode()
         header.append((d1, e.total_frames(), d2, len(e.params)))
@@ -362,6 +389,21 @@ class GK61:
         data += bytes(4) * (RT_LEDS - min(len(colors), RT_LEDS))
         self.command(OP_DRIVER_REALTIME, RT_UPDATE, data)
         self.command(OP_DRIVER_REALTIME, RT_COMPLETE)
+
+    def stream_colors(self, colors):
+        """
+        Like realtime_colors, but doesn't wait for replies: the SK61 never answers these packets.
+        The data is padded to whole packets, as the official software does.
+        """
+        data = b"".join(bytes((r, g, b, 0xFF)) for r, g, b in colors[:RT_LEDS])
+        data = data.ljust(-(-RT_LEDS * 4 // CHUNK) * CHUNK, b"\0")
+        with self.lock:
+            for p in build_reports(OP_DRIVER_REALTIME, RT_UPDATE, data)[:len(data) // CHUNK]:
+                self.t.write(b"\x00" + p)
+            self.t.write(b"\x00" + build_reports(OP_DRIVER_REALTIME, RT_COMPLETE)[0])
+            for _ in range(20):                       # drop whatever the keyboard did send
+                if self.t.read(1) is None:
+                    break
 
     def realtime_frame(self, rgb):
         """Show one color on every LED right now."""

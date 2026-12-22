@@ -17,6 +17,8 @@ turborgb/
   ui.py         window, pages and widgets (tkinter)
   gk61.py       GK61 USB protocol: CRC, packets, handshake, lighting effects
   lighting.py   effect presets, live preview worker
+  layouts.py    LED numbering and key positions per board
+  motion.py     the moving gradient's random paths
   turbo.py      keyboard hook + SendInput turbo engine (Windows)
   devices.py    keyboard list via hidapi
   keystats.py   GK61 layout and key-monitor statistics

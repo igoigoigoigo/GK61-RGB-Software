@@ -12,7 +12,7 @@ At the bottom of the sidebar you'll see whether the GK61 is connected and whethe
 The GK61 stores four lighting profiles: **Base** and **Profiles 1–3**. You switch between them on the keyboard with its Fn profile keys. Pick a profile at the top of the page and everything below it (effect, colors, brightness, speed) belongs to that profile only.
 
 - **Save to <profile>** writes the profile you're editing and shows it on the keyboard.
-- **Save all 4 profiles** writes every profile with its own settings in one go.
+- **Save all 4** writes every profile with its own settings in one go.
 - **Lights off** sets the profile you're editing to *Off*.
 
 ### Effects
@@ -25,10 +25,18 @@ The GK61 stores four lighting profiles: **Base** and **Profiles 1–3**. You swi
 | Breathing | The color fades in and out | A | ✓ |
 | Gradient | Color A on the left fading to color B on the right | A, B | |
 | Gradient breathing | The gradient, breathing | A, B | ✓ |
+| Moving gradient | Soft patches of A and B drift over the keys along random paths | A, B | ✓ |
 | Color fade | All keys drift through the spectrum, starting from your color | A | ✓ |
 | Scanner | A bar of light sweeps left and right | A | ✓ |
 | Sparkle | Random keys twinkle in your color | A | ✓ |
 | A ↔ B fade (beta) | Meant to fade every key from A to B and back without going dark. It's experimental, see below. | A, B | ✓ |
+
+**Smoothness** (Gradient, Gradient breathing and Moving gradient) sets how softly A blends into B: 10 is a wide, even blend, 1 is close to a hard edge. The small keyboard under the slider previews the result.
+
+**Moving gradient.** Every key always stays on the blend between A and B, so nothing goes dark or shows another color. **New random path** picks a different motion. There are two ways to run it:
+
+- **Save** stores a 28-frame loop in the keyboard, so it runs without the app. Saving takes about 6 seconds, so it only happens when you click Save, not while you drag. This is experimental: it relies on the keyboard playing several full-color frames in a row, which the official software never does.
+- **Play from this PC** streams the colors while TurboRGB is open. The motion never repeats, sliders apply right away and nothing is saved. It stops after 15 seconds unless you click **It works, keep playing**, in case your firmware doesn't support it. If the keys don't type while it plays, click **Stop** or just wait.
 
 **About the A ↔ B fade.** The GK61 has no built-in "fade between two colors" effect. Its color rules can only hold a color, breathe it (fade to black and back), or cycle through the whole rainbow. This beta puts color A and a breathing color B on the same keys. It only fades cleanly if the firmware blends overlapping color rules. If you see the keys going dark or staying one color, your firmware doesn't blend them; use **Gradient** for a static A-to-B blend instead.
 

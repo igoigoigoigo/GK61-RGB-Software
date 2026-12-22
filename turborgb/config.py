@@ -18,12 +18,16 @@ PROFILE_DEFAULTS = [
     {"effect": "Breathing", "color": "#3ecf8e", "color2": "#00c8ff", "brightness": 100, "speed": 5},
 ]
 
+for _i, _p in enumerate(PROFILE_DEFAULTS):
+    _p.update(smooth=10, seed=_i + 1)
+
 DEFAULT_CONFIG = {
     "turbo_enabled": True,
     "toggle_hotkey": {"vk": 0x91, "scan": 0x46, "ext": False, "name": "Scroll Lock"},
     "keys": [],  # each: {vk, scan, ext, name, rate, mode}
     "profiles": PROFILE_DEFAULTS,  # Base, Profile 1, Profile 2, Profile 3
     "profile": 0,                  # the one being edited
+    "model_id": None,              # last keyboard seen; decides the LED numbering
     "live_mode": "fast",
     "refresh_method": "driver",    # see gk61.GK61.REFRESH_METHODS
     "monitor": True,               # key monitor page (in memory only)
