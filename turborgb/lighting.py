@@ -15,7 +15,7 @@ import threading
 import time
 
 from . import gk61, layouts
-from .motion import LOOP_FRAMES, Motion, drift_rate, sharpen
+from .motion import drift_rate, make_motion, sharpen
 
 COLS = 15                     # key columns on a 60% board
 ALL = range(gk61.NUM_LOCATIONS)
@@ -140,13 +140,12 @@ def gradient_breathing(a, b, speed, smooth=10):
     return [E([(1, ALL)], params)]
 
 
-def moving_gradient(a, b, speed, smooth, seed):
-    """A loop of full-color frames, stored in the keyboard."""
-    m = Motion(seed, speed, smooth)
+def moving_gradient(a, b, m):
+    """A loop of full-color frames, stored in the keyboard. m: a motion from motion.py."""
     locs, positions = list(layout.keys), list(layout.keys.values())
     return [gk61.FrameAnimation([
-        {loc: lerp_rgb(a, b, t) for loc, t in zip(locs, m.loop(positions, i / LOOP_FRAMES))}
-        for i in range(LOOP_FRAMES)])]
+        {loc: lerp_rgb(a, b, t) for loc, t in zip(locs, m.loop(positions, i / m.frames))}
+        for i in range(m.frames)])]
 
 
 def two_color_fade(a, b, speed):
@@ -213,13 +212,13 @@ def rainbow(direction, speed):
     return [E([(50, ALL)], params)]
 
 
-def build_effect(name, a, b, speed, smooth=10, seed=1):
+def build_effect(name, a, b, speed, smooth=10, motion=None):
     builders = {
         "Solid color": lambda: solid(a),
         "Breathing": lambda: breathing(a, speed),
         "Gradient": lambda: gradient(a, b, smooth),
         "Gradient breathing": lambda: gradient_breathing(a, b, speed, smooth),
-        MOVING: lambda: moving_gradient(a, b, speed, smooth, seed),
+        MOVING: lambda: moving_gradient(a, b, motion),
         "Color fade": lambda: color_fade(a, speed),
         "Two-color fade (beta)": lambda: two_color_fade(a, b, speed),
         "Scanner": lambda: scanner(a, speed),
@@ -240,7 +239,7 @@ def effect_for(p):
     a, b = hex_to_rgb(p["color"]), hex_to_rgb(p["color2"])
     if p["effect"] == MOVING:
         a, b = scale_rgb(a, bright), scale_rgb(b, bright)
-    effects = build_effect(p["effect"], a, b, p["speed"], p.get("smooth", 10), p.get("seed", 1))
+    effects = build_effect(p["effect"], a, b, p["speed"], p.get("smooth", 10), make_motion(p))
     for e in effects:
         for prm in e.params:
             prm.rgb = scale_rgb(prm.rgb, bright)
@@ -256,7 +255,7 @@ def preview_colors(p, travel=0.0):
     if name == "Off":
         return [(0, 0, 0)] * len(pos)
     if name == MOVING:
-        blend = Motion(p.get("seed", 1), p["speed"], p.get("smooth", 10)).at(pos, travel)
+        blend = make_motion(p).at(pos, travel)
         return [lerp_rgb(a, b, t) for t in blend]
     if name in EFFECT_USES_COLOR2:
         smooth = p.get("smooth", 10) if name in EFFECT_USES_SMOOTH else 10

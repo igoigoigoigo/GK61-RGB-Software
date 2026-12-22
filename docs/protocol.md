@@ -82,7 +82,7 @@ Speed sets each param's period and how many ticks each frame is held. Every effe
 
 **Profiles.** Each profile (`21`/`27` with layer 1–4) has its own table, so *Save all 4* writes four different tables and then shows the profile being edited.
 
-**Full-color frames (type 0).** A frame record can also be `uint16 0, uint16 704, 176 × (R, G, B, 0xFF)`, a color for every LED, with no params (offset and count 0). The official software stores a single one. The *Moving gradient* stores 28 in a row (about 20 KB, the size of the largest official effect). Whether a given firmware plays them as an animation is unconfirmed.
+**Full-color frames (type 0).** A frame record can also be `uint16 0, uint16 704, 176 × (R, G, B, 0xFF)`, a color for every LED, with no params (offset and count 0). The official software stores a single one. The *Moving gradient* stores 24 to 28 in a row (about 20 KB, the size of the largest official effect). Whether a given firmware plays them as an animation is unconfirmed.
 
 **LED numbering.** The *location code* of an LED depends on the board, chosen by model ID in `turborgb/layouts.py`:
 

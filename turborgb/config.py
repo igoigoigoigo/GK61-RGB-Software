@@ -19,7 +19,7 @@ PROFILE_DEFAULTS = [
 ]
 
 for _i, _p in enumerate(PROFILE_DEFAULTS):
-    _p.update(smooth=10, seed=_i + 1)
+    _p.update(smooth=10, seed=_i + 1, motion="patches")   # motion: patches or together
 
 DEFAULT_CONFIG = {
     "turbo_enabled": True,

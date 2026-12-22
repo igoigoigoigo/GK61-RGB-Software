@@ -5,7 +5,7 @@ import time
 import pytest
 
 from turborgb import gk61, layouts, lighting
-from turborgb.motion import Motion, sharpen
+from turborgb.motion import Motion, Together, sharpen
 from tests.fakes import patch_open
 
 SK61 = 656801884
@@ -80,6 +80,24 @@ def test_speed_smoothness_and_seed_change_the_motion():
 def test_sharpen_keeps_ends_and_middle():
     assert [sharpen(t, 10) for t in (0, 0.25, 1)] == [0, 0.25, 1]
     assert sharpen(0, 1) == 0 and sharpen(0.5, 1) == 0.5 and sharpen(1, 1) == 1
+
+
+@pytest.mark.parametrize("speed", [1, 5, 10])
+@pytest.mark.parametrize("smooth", [1, 10])
+def test_together_moves_every_key_from_a_to_b(speed, smooth):
+    (anim,) = lighting.effect_for(profile(motion="together", speed=speed, smooth=smooth))
+    colors = []
+    for frame in anim.colors:
+        assert len(frame) == 61 and len(set(frame.values())) == 1     # one color on the whole keyboard
+        colors.append(next(iter(frame.values())))
+    assert colors[0] == (255, 122, 0)
+    assert min(abs(r - 138) + abs(g - 43) + abs(b - 226) for r, g, b in colors) < 20     # reaches color B
+
+
+def test_together_loops_without_a_jump():
+    for speed in range(1, 11):
+        m = Together(speed, 10)
+        assert m.loop([(0, 0)], 1.0) == pytest.approx(m.loop([(0, 0)], 0.0))
 
 
 # ---- stored animation

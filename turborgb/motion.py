@@ -13,6 +13,8 @@ LOOP_FRAMES = 28          # what fits in the keyboard (see gk61.FrameAnimation)
 
 
 class Motion:
+    frames = LOOP_FRAMES
+
     def __init__(self, seed, speed, smooth):
         rnd = random.Random(seed)
         s = (smooth - 1) / 9                          # 0 = sharp patches .. 1 = one wide, soft blend
@@ -39,6 +41,29 @@ class Motion:
         """The same kind of motion on closed paths: phase 0 and phase 1 are identical."""
         shifts = [self.reach * w * math.sin(2 * math.pi * phase + q) for *_, w, q in self.waves]
         return [self._blend(x, y, shifts) for x, y in positions]
+
+
+class Together:
+    """Every key shows the same color, fading A -> B -> A. Smoothness 1 holds each color, then switches."""
+
+    frames = 24           # divides evenly into 1-4 fades, so each one reaches both colors
+
+    def __init__(self, speed, smooth):
+        self.smooth = smooth
+        self.fades = 1 if speed <= 4 else 2 if speed <= 7 else 3 if speed <= 9 else 4   # whole fades per stored loop
+
+    def at(self, positions, travel):
+        return [sharpen((1 - math.cos(travel)) / 2, self.smooth)] * len(positions)
+
+    def loop(self, positions, phase):
+        return self.at(positions, 2 * math.pi * phase * self.fades)
+
+
+def make_motion(p):
+    """The motion for a profile's settings."""
+    if p.get("motion") == "together":
+        return Together(p["speed"], p.get("smooth", 10))
+    return Motion(p.get("seed", 1), p["speed"], p.get("smooth", 10))
 
 
 def drift_rate(speed):

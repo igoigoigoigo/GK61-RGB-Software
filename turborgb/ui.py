@@ -671,9 +671,13 @@ class App:
         self.mini.pack(anchor="w", pady=(0, 10))
 
         self.moving_box = tk.Frame(si, bg=CARD)
-        Button(self.moving_box, "New random path", self._new_path).pack(fill="x")
+        self.motion_var = tk.StringVar(value="patches")
+        self.motion_seg = Segmented(self.moving_box, [("patches", "Random patches"), ("together", "All keys together")],
+                                    self.motion_var, command=self._motion_changed)
+        self.motion_seg.pack(anchor="w", pady=(0, 8))
+        self.path_btn = Button(self.moving_box, "New random path", self._new_path)
         self.play_btn = Button(self.moving_box, "Play from this PC", self._play_clicked)
-        self.play_btn.pack(fill="x", pady=(8, 0))
+        self.play_btn.pack(fill="x")
         self.stop_btn = Button(self.moving_box, "Stop", self._play_stop, "danger")
         self.play_hint = tk.Label(self.moving_box, font=F_SMALL, bg=CARD, fg=FAINT, justify="left", wraplength=260)
         self.play_hint.pack(anchor="w", pady=(6, 0))
@@ -715,6 +719,20 @@ class App:
         if self.dragging:
             self._live_push()
 
+    def _motion_changed(self):
+        self._prof()["motion"] = self.motion_var.get()
+        save_config(self.cfg)
+        self._show_motion()
+        self.player.update(self._prof())
+
+    def _show_motion(self):
+        self.motion_var.set(self._prof()["motion"])
+        self.motion_seg._paint()
+        if self.motion_var.get() == "patches":
+            self.path_btn.pack(fill="x", pady=(0, 8), before=self.play_btn)
+        else:
+            self.path_btn.pack_forget()
+
     def _new_path(self):
         self._prof()["seed"] = random.randrange(1, 1_000_000)
         save_config(self.cfg)
@@ -734,8 +752,8 @@ class App:
         if state == "idle":
             self.play_btn.config(text="Play from this PC")
             self.stop_btn.pack_forget()
-            self.play_hint.config(text="Save stores a short loop in the keyboard. Playing from this PC never "
-                                       "repeats, but needs TurboRGB open.")
+            self.play_hint.config(text="Save stores a short loop in the keyboard. Playing from this PC can go "
+                                       "slower and smoother, but needs TurboRGB open.")
             return
         self.play_btn.config(text=f"It works, keep playing ({seconds})" if state == "trial" else "Playing")
         self.stop_btn.pack(fill="x", pady=(8, 0), after=self.play_btn)
@@ -795,6 +813,7 @@ class App:
         self.smooth_var.set(p["smooth"])
         self.smooth_slider.draw()
         self.smooth_lbl.config(text=str(p["smooth"]))
+        self._show_motion()
         self.apply_btn.config(text=f"Save to {self._profile_name()}")
         self.profile_seg._paint()
         self.target_var.set("color")
@@ -935,7 +954,8 @@ class App:
         p, layer, name = self._prof(), self._layer(), self._profile_name()
         save_config(self.cfg)
         effects = effect_for(p)
-        self.flash(f"Saving {name}…" + (" This one takes a few seconds." if p["effect"] == MOVING else ""), MUTED, 15000)
+        slow = " This one takes a few seconds." if p["effect"] == MOVING else ""
+        self.flash(f"Saving {name}…{slow}", MUTED, 15000)
 
         def done(_, err):
             if err:
@@ -1300,7 +1320,11 @@ class App:
             pass
         self.root.after(30, self._poll)
 
-    def _close(self):
+    def _close(self, waited=0):
+        if (self.busy or self.preview.running) and waited < 100:     # don't cut a save in half
+            self.flash("Finishing the save, then closing…", WARN)
+            self.root.after(100, lambda: self._close(waited + 1))
+            return
         self.player.stop()
         self.engine.shutdown()
         self.root.destroy()
